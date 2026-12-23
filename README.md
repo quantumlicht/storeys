@@ -21,10 +21,13 @@ Open `index.html` in a browser. There is no build step and there are no dependen
 
 - `src/sim.js`: room catalogue (`D`), state, routing, people, lifts, schedules, economy, building rules, saves
 - `src/render.js`: canvas drawing
+- `src/audio.js`: synthesised effects and ambience, no audio files
 - `src/ui.js`: interface, input, main loop
 
 The files are plain scripts sharing one scope, loaded in that order, so the game also runs from `file://`. Most balance numbers are in `D`, `STAR` and `TAX` at the top of `sim.js`.
 
-## Play-test
+## Tests
+
+`python3 tests/sounds.py` renders every effect offline, checks level and length, and writes WAVs to `tests/shots/`.
 
 `python3 tests/playtest.py` has a scripted builder play up to 200 days in headless Chromium and prints progress and page errors. It needs `pip install playwright` and `playwright install chromium`.

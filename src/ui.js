@@ -1,26 +1,6 @@
 'use strict';
 /* Interface, input and the main loop. */
 
-let ac,
-  mute = false;
-function sfx(n) {
-  if (mute) return;
-  try {
-    ac ||= new AudioContext();
-    n.forEach((f, i) => {
-      const o = ac.createOscillator(),
-        v = ac.createGain(),
-        t = ac.currentTime + i * 0.09;
-      o.type = 'triangle';
-      o.frequency.value = f;
-      v.gain.setValueAtTime(0.09, t);
-      v.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
-      o.connect(v).connect(ac.destination);
-      o.start(t);
-      o.stop(t + 0.24);
-    });
-  } catch {}
-}
 let tt;
 function toast(m, ms = 3600) {
   $('toast').textContent = m;
@@ -242,7 +222,7 @@ $('insp').addEventListener('click', (e) => {
   if (k === 'car+' && S.cash >= D[r.t].car) {
     book('Building', -D[r.t].car);
     setCars(r, r.cars.length + 1);
-    sfx([330, 440]);
+    sound('steel');
   }
   if (k === 'car-') setCars(r, r.cars.length - 1);
   ui();
@@ -258,8 +238,17 @@ function menu(mode) {
   const L = Object.entries(S.last);
   e.innerHTML = `<header><h2>${mode === 'win' ? 'Five stars' : 'Menu'}</h2><button class="x" data-k="close" aria-label="Close">✕</button></header>${mode === 'win' ? `<p>${pop().toLocaleString('en-US')} people live, work and sleep in your tower. It took ${dayN() + 1} days. Keep building if you like.</p>` : ''}
  <h3>Yesterday’s books</h3>${L.length ? `<dl>${L.map(([k, v]) => `<dt>${k}</dt><dd>${money(v)}</dd>`).join('')}</dl>` : '<p>The first day’s accounts close at midnight.</p>'}
- <h3 style="margin-top:14px">How it works</h3><p>Pick something to build, then click or drag. Drag across several floors to fill them. With nothing selected, drag to look around and click any room for its details.</p><p>Waiting for lifts is what upsets people most. Keep homes and hotel rooms three cells away from cafés, shops and plants. City taxes take a bigger share of rent as your rating rises, and building costs climb with height. Tenants leave after two bad days.</p><p>Keys: space pauses, 1 to 4 set speed, arrows pan, + and − zoom, Ctrl+Z undoes, Esc cancels. On touch, use two fingers to pan and zoom while building.</p>
- <h3 style="margin-top:14px">Your game</h3><p>It saves in this browser every night. Copy the code below to move it to another device or keep a backup.</p><textarea id="code" aria-label="Save code" spellcheck="false"></textarea><div class="row"><button data-k="copy">Copy save code</button><button data-k="load">Load pasted code</button><button data-k="mute">Sound: ${mute ? 'off' : 'on'}</button><button data-k="new">New tower</button></div>`;
+ <h3 style="margin-top:14px">How it works</h3><p>Pick something to build, then click or drag. Drag across several floors to fill them. With nothing selected, drag to look around and click any room for its details.</p><p>Waiting for lifts is what upsets people most. Keep homes and hotel rooms three cells away from cafés, shops and plants. City taxes take a bigger share of rent as your rating rises, and building costs climb with height. Tenants leave after two bad days.</p><p>Keys: space pauses, 1 to 4 set speed, arrows pan, + and − zoom, M mutes, Ctrl+Z undoes, Esc cancels. On touch, use two fingers to pan and zoom while building.</p>
+ <h3 style="margin-top:14px">Sound</h3>${[
+   ['fx', 'Effects'],
+   ['amb', 'City and weather'],
+ ]
+   .map(
+     ([k, l]) =>
+       `<label class="vol">${l}<input type="range" id="vol-${k}" data-vol="${k}" min="0" max="100" value="${Math.round(VOL[k] * 100)}"></label>`,
+   )
+   .join('')}
+ <h3 style="margin-top:14px">Your game</h3><p>It saves in this browser every night. Copy the code below to move it to another device or keep a backup.</p><textarea id="code" aria-label="Save code" spellcheck="false"></textarea><div class="row"><button data-k="copy">Copy save code</button><button data-k="load">Load pasted code</button><button data-k="new">New tower</button></div>`;
   $('code').value = btoa(JSON.stringify(dump()));
   e.hidden = false;
   e.querySelector('button').focus();
@@ -272,6 +261,22 @@ const shut = () => {
     cv.focus();
   }
 };
+$('dlg').addEventListener('input', (e) => {
+  if (e.target.dataset.vol) setVolume(e.target.dataset.vol, e.target.value / 100);
+});
+$('dlg').addEventListener('change', (e) => {
+  if (e.target.dataset.vol === 'fx') sound('build');
+});
+let quiet = null;
+function toggleMute() {
+  const was = { ...VOL };
+  if (VOL.fx || VOL.amb) quiet = was;
+  for (const k in VOL) setVolume(k, was.fx || was.amb ? 0 : (quiet || { fx: 0.8, amb: 0.6 })[k]);
+  toast(VOL.fx || VOL.amb ? 'Sound on.' : 'Sound off.');
+}
+addEventListener('click', (e) => {
+  if (e.target.closest?.('button')) sound('click');
+});
 $('dlg').addEventListener('click', async (e) => {
   const b = e.target.closest('button');
   if (!b) return;
@@ -285,10 +290,6 @@ $('dlg').addEventListener('click', async (e) => {
       $('code').select();
       toast('Press Ctrl+C to copy the selected code.');
     }
-  }
-  if (k === 'mute') {
-    mute = !mute;
-    b.textContent = 'Sound: ' + (mute ? 'off' : 'on');
   }
   if (k === 'load') {
     const old = dump();
@@ -478,7 +479,8 @@ addEventListener('keydown', (e) => {
   } else if ('1234'.includes(k)) {
     speed = SP[k - 1][0];
     speeds();
-  } else if (k === '+' || k === '=') zoom(1.25);
+  } else if (k === 'm' || k === 'M') toggleMute();
+  else if (k === '+' || k === '=') zoom(1.25);
   else if (k === '-') zoom(0.8);
   else {
     const m = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
@@ -506,6 +508,7 @@ function loop(t) {
   }
   draw();
   if (t - uiT > 300) {
+    ambience(Math.min(1, (t - uiT) / 1000));
     uiT = t;
     ui();
   }

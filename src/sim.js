@@ -606,6 +606,7 @@ function stepCar(r, c, dt) {
       n++;
     }
   }
+  if (n) soundAt('lift', t, r.x, 0.5);
   c.door = 1.2 + n * 0.1;
 }
 
@@ -805,6 +806,7 @@ function midnight() {
     }
   }
   book('Rent', rent);
+  if (rent) sound('till', 0, 0.55);
   book('City taxes', -Math.round(rent * TAX[S.star]));
   book('Upkeep and wages', -up);
   S.last = S.led;
@@ -826,6 +828,7 @@ function hourly() {
         r.hungry = 0;
         r.bad = 0;
         popup.push({ r, t: 0 });
+        soundAt('door', r.f, r.x, 0.6);
         if (r.t === 'apt') for (let i = 0; i < 4; i++) at(S.T + rnd(1, 60), () => enter(r));
         else if (h < 13 && !wkend())
           for (let i = 0; i < 8; i++) {
@@ -918,7 +921,7 @@ function rate() {
   if (pop() >= g.pop && appr() >= (g.app || 0) && (!g.has || list(g.has).some(reach))) {
     S.star++;
     palette();
-    sfx([523, 659, 784, 1047]);
+    sound('star');
     const nu = Object.values(D)
       .filter((d) => d.s === S.star)
       .map((d) => d.n.toLowerCase());
@@ -1153,8 +1156,11 @@ function commit(pl) {
   }
   power();
   if (add.length) undo.push({ add });
-  if (n) sfx([220 + Math.min(n, 8) * 20, 330]);
-  else if (err) toast(err);
+  if (n) sound(D[pl[0].t].cell ? 'slab' : D[pl[0].t].shaft || pl[0].t === 'stairs' ? 'steel' : 'build');
+  else if (err) {
+    sound('nope');
+    toast(err);
+  }
   if (n && err === 'You cannot afford that yet.') toast('That is as many as you can afford.');
   ui();
 }
@@ -1176,6 +1182,7 @@ function demolish(f, x) {
     const back = Math.round(D[r.t].c * 0.4);
     remove(r);
     book('Building', back);
+    sound('raze');
     undo.push({ del: r, back });
     toast(`${D[r.t].n} demolished. ${money(back)} recovered.`);
   } else if (B(f, x)) {
@@ -1217,7 +1224,7 @@ function doUndo() {
     book('Building', -u.back);
   }
   power();
-  sfx([330, 220]);
+  sound('undo');
   ui();
 }
 
