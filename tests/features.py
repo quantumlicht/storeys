@@ -76,6 +76,16 @@ with sync_playwright() as p:
     pg.click('#ask button');E("speed=0");E("()=>{for(let i=0;i<30;i++)step(.5);ui()}");pg.wait_for_timeout(700);pg.screenshot(path=str(SH/'follow.png'));print('   card:',pg.inner_text('#insp').replace('\n',' | ')[:170])
     v=E("()=>{const a=S.vips;while(S.vip)step(.5);return [S.vips-a,$('toast').textContent]}");ok('and leaves a verdict',True,v)
     E("()=>{$('ask').hidden=true;cards=[];S.vip={id:'cellist',day:dayN()+1};const d=dayN()+1;while(!(dayN()===d&&hour()>11.5))step(.5);for(const r of list('laundry'))remove(r);for(const r of stays()){r.n=0;r.in=0;r.dirty=1}while(S.vip)step(.5)}");ok('no clean suite costs visitors',E("S.mods.some(m=>m.k==='vis'&&m.m===.85)"),pg.inner_text('#toast'))
+    # businesses: queue, turn away, verdicts and complaints
+    E("()=>{sampleTower();speed=0;S.star=2;S.nextAsk=1e6;S.cash=1e6;cards=[];$('ask').hidden=true;while(hour()<9)step(.5);const c=list('cafe')[0];window.C=c;let back=0;for(let i=0;i<30;i++)visit(null,c,()=>back++);window.done=()=>back;home();cam.z=2;cam.x=(c.x)*CW;cam.y=-60;sel=c.id;ui()}")
+    ok('fills up, queues, then turns away',E("C.in===14&&C.line.length===LINE&&C.away===10"),E("[C.in,C.line.length,C.away]"));pg.wait_for_timeout(400);pg.screenshot(path=str(SH/'queue.png'))
+    ok('everyone leaves in the end',E("()=>{for(let i=0;i<400;i++)step(.5);return done()===30&&C.line.length===0}"))
+    r=E("()=>{const m=(s,a,p)=>{C.past=[[s,a,s*400,p]];return trade([C]).k};C.past=[];return [trade([C]).k,m(5,0,3),m(40,1,9),m(55,1,14),m(55,9,14)]}");ok('five verdicts',r==['new','quiet','healthy','busy','over'],r)
+    ok('hungry tenants when turned away',E("()=>{const o=list('office')[0];o.hungry=0;C.in=14;C.line=Array(LINE).fill({});visit(o,C,()=>{});C.in=0;C.line=[];return o.hungry===2}"))
+    ok('bored residents without shops',E("()=>{const a=list('apt')[0];a.in=4;a.bored=0;const e=eff(a);errand(a,false);errand(a,false);return a.bored===4&&eff(a)===e-4&&why(a).some(w=>w.includes('nothing to do'))}"))
+    ok('an owner speaks up',E("()=>{C.past=[[50,9,20000,14],[52,8,20800,14]];spoke=-9;owners();return $('toast').textContent}").count('turn away')==1,pg.inner_text('#toast'))
+    ok('figures are saved',E("()=>{C.past=[[50,9,20000,14]];const d=JSON.parse(JSON.stringify(dump()));load(d);return JSON.stringify(list('cafe')[0].past)==='[[50,9,20000,14]]'}"))
+    E("()=>{const l=list('cafe')[0];l.past=[[55,9,22000,14]];S.star=3;for(const[t,x,p]of[['shop',5,[[4,0,2600,3]]],['rest',14,[[90,1,63000,22]]]]){const r=mk(t,0,x);r.past=p}menu('report');[...document.querySelectorAll('#dlg h3')].find(h=>h.textContent==='Businesses').scrollIntoView()}");pg.wait_for_timeout(150);pg.screenshot(path=str(SH/'trade.png'));E("()=>{shut();speed=0;for(const t of['shop','rest'])for(const r of list(t))remove(r);sel=0}")
     # reloading in the middle of things
     ok('reload during a visit is safe',E("()=>{S.passed=0;S.visit=dayN()+1;const d=S.visit;while(!tour)step(.5);load(JSON.parse(JSON.stringify(dump())));return tour===null&&S.visit===d+1}"))
     ok('a save without the new fields loads',E("()=>{const o=JSON.parse(JSON.stringify(dump()));for(const k of['wf','tk','vd','ps','mk','nv','vp','vc'])delete o.S[k];o.i.forEach(r=>{delete r.j;delete r.hd});load(o);for(let i=0;i<3000;i++)step(.6);return S.news&&Number.isFinite(S.cash)}"))

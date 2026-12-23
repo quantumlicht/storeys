@@ -804,3 +804,36 @@ nav p {
     display: none;
   }
 }
+.verdict b {
+  font-weight: 600;
+}
+.verdict.over b,
+span.verdict.over {
+  color: #ffb3a0;
+}
+.verdict.quiet b,
+span.verdict.quiet {
+  color: var(--gold);
+}
+.verdict.healthy b,
+.verdict.busy b,
+span.verdict.healthy,
+span.verdict.busy {
+  color: #7fd1c7;
+}
+@media (min-width: 700px) {
+  .item {
+    grid-template-columns: 30px minmax(0, 1fr) auto 22px;
+    gap: 0 6px;
+  }
+  .item canvas {
+    width: 30px;
+    height: 21px;
+  }
+  .item span {
+    white-space: nowrap;
+  }
+  .item small {
+    letter-spacing: -0.02em;
+  }
+}

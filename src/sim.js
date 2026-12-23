@@ -348,7 +348,20 @@ function fill(r, v) {
 }
 function mk(t, f, x, o = {}) {
   const d = D[t],
-    r = { id: nid++, t, f, x, w: d.w, mood: 75, price: 1, n: 0, in: 0, bad: 0, ...o };
+    r = {
+      id: nid++,
+      t,
+      f,
+      x,
+      w: d.w,
+      mood: 75,
+      price: 1,
+      n: 0,
+      in: 0,
+      bad: 0,
+      born: S.T > 0 ? dayN() : -1,
+      ...o,
+    };
   if (d.shaft) {
     r.cars = [];
     r.q = {};
@@ -767,33 +780,16 @@ const fromStreet = (r, done) => {
     const [f, x] = door();
     trip(r.f, mid(r), f, x, rate, done);
   };
-function visit(r, v, ok) {
-  /* arrives at venue v, spends, then ok() */ if (live(v) && isOpen(v) && v.in < D[v.t].seat) {
-    v.in++;
-    S.served++;
-    book('Shops, food and leisure', D[v.t].fee * [0.8, 1, 1.3][v.price]);
-    v.today = (v.today || 0) + 1;
-    at(S.T + rnd(28, 60), () => {
-      v.in = Math.max(0, v.in - 1);
-      ok();
-    });
-  } else at(S.T + 3, ok);
-}
-function venue(food) {
-  const l = [...items.values()].filter(
-    (v) =>
-      D[v.t].fee && !D[v.t].stay && !!D[v.t].food === food && isOpen(v) && v.in < D[v.t].seat && reach(v),
-  );
-  return l.length ? pick(l) : null;
-}
 function errand(r, food) {
   if (!live(r) || r.in < 1) return;
   const v = venue(food);
   if (!v) {
     if (food) r.hungry = Math.min(12, (r.hungry || 0) + 2);
+    else if (S.star > 1) r.bored = Math.min(8, (r.bored || 0) + 2);
     return;
   }
   if (food) r.hungry = Math.max(0, (r.hungry || 0) - 3);
+  else r.bored = Math.max(0, (r.bored || 0) - 4);
   r.in--;
   trip(r.f, mid(r), v.f, mid(v), r, (ok) => {
     const back = () => {
@@ -945,7 +941,8 @@ function newDay() {
     }
   }
   for (const r of items.values()) {
-    r.today = 0;
+    if (D[r.t].vis) closeDay(r);
+    else r.today = 0;
     if (r.st) r.st = { now: [0, 0], last: r.st.now, hr: Array(24).fill(0) };
     sched(r, z);
   }
@@ -1018,6 +1015,7 @@ function hourly() {
   milestones();
   if (h === 14) maybeAsk();
   guestHour(h);
+  if (h === 20) owners();
 }
 function clean() {
   for (const l of list('laundry')) {
@@ -1077,7 +1075,7 @@ const noise = remember('hush', (r) => {
 const green = remember('leaf', (r) => (list('garden').some((g) => Math.abs(g.f - r.f) < 3) ? 10 : 0));
 function eff(r) {
   return clamp(
-    r.mood - noise(r) + green(r) - [-12, 0, 14][r.price] - (r.hungry || 0) - (r.smell || 0),
+    r.mood - noise(r) + green(r) - [-12, 0, 14][r.price] - (r.hungry || 0) - (r.bored || 0) - (r.smell || 0),
     0,
     100,
   );
@@ -1089,6 +1087,7 @@ function why(r) {
   if (noise(r) > 13) w.push('It is noisy: a shop, café or restaurant is too close.');
   else if (noise(r)) w.push('A passenger lift runs past the door, which is a little noisy.');
   if ((r.hungry || 0) > 5) w.push('Nowhere to eat nearby.');
+  if ((r.bored || 0) > 3) w.push('There is nothing to do: residents want a shop, a cinema or the like.');
   if (r.smell) w.push('It smells: rubbish is piling up on this floor.');
   if (D[r.t].stay > 1 && !list('rest').some(reach)) w.push('Guests expect a restaurant.');
   if (D[r.t].stay > 2 && !green(r)) w.push('Guests expect a winter garden within two floors.');
@@ -1167,7 +1166,13 @@ function advice() {
     return `${vp.n} arrives on day ${S.vip.day + 1} at 16:00 and needs a clean ${vp.tier === 3 ? 'sky suite' : 'suite'}.`;
   const dr = it.filter((r) => r.dirty === 1).length;
   if (dr > 3 && hour() > 14) return `${dr} hotel rooms are still dirty. Add housekeeping.`;
-  if (it.some((r) => r.hungry > 6)) return 'Workers cannot find lunch. Build another café.';
+  if (it.some((r) => r.hungry > 6))
+    return 'Workers cannot find lunch: every café and restaurant is full. Build another.';
+  const full = byKind().filter((b) => b.k === 'over')[0];
+  if (full)
+    return `Your ${D[full.t].n.toLowerCase()} trade is overcrowded: about ${Math.round(full.away)} people a day turned away from each. Build another.`;
+  if (it.filter((r) => r.n && r.bored > 3).length > 2)
+    return 'Residents have nothing to do. A shop or a cinema would help.';
   const n = it.filter((r) => r.n && D[r.t].rent && eff(r) < 38)[0];
   if (n) return `${D[n.t].n} on floor ${n.f} is unhappy. ${why(n)[0] || ''}`;
   if (S.star === 1) {
@@ -1559,6 +1564,9 @@ function dump() {
       sc: r.sch,
       sk: r.skip,
       st: r.st,
+      bz: D[r.t].vis
+        ? [r.past || [], [r.today || 0, r.away || 0, Math.round(r.earn || 0), r.peak || 0]]
+        : undefined,
       j: r.junk ? Math.round(r.junk) : undefined,
       hd: r.held ? Math.round(r.held) : undefined,
     })),
@@ -1638,6 +1646,7 @@ function load(o) {
         n: Math.round(num(r.n, 0, d.n0 || 0, 0)),
         dirty: r.d ? 1 : 0,
         junk: num(r.j, 0, 200, 0),
+        born: -1,
         held: num(r.hd, 0, 2000, 0),
       };
     if (d.shaft) {
@@ -1656,6 +1665,11 @@ function load(o) {
     if (r.t === 'stairs' && r.st) {
       const n = (v, k) => Array.from({ length: k }, (_, i) => Math.round(num(arr(v)[i], 0, 1e6, 0)));
       e.st = { now: n(r.st.now, 2), last: n(r.st.last, 2), hr: n(r.st.hr, 24) };
+    }
+    if (d.vis) {
+      const four = (v) => [0, 1, 2, 3].map((i) => Math.round(num(arr(v)[i], 0, 1e7, 0)));
+      e.past = arr(arr(r.bz)[0]).slice(-5).map(four);
+      [e.today, e.away, e.earn, e.peak] = four(arr(r.bz)[1]);
     }
     let bad = false;
     for (let g = e.lo ?? f; g <= (e.hi ?? f); g++) if (!free(g, x, d.w, 0, layer(r.t))) bad = true;

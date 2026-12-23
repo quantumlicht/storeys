@@ -284,6 +284,8 @@ function gripes() {
     if (r.mood < 65) add('Long lift waits', 'Add cars or another shaft, or adjust the timetable.');
     if (noise(r)) add('Noise', 'Keep homes and hotel rooms 3 cells from cafés, shops and restaurants.');
     if ((r.hungry || 0) > 3) add('Nowhere to eat', 'Add a café or restaurant.');
+    if ((r.bored || 0) > 3)
+      add('Nothing to do', 'Residents want a shop, cinema or observatory within reach.');
     if (r.smell) add('Rubbish', 'Add a waste room, or run service lift cars at night for the porters.');
     if (r.price === 2) add('High prices', 'Drop them to standard.');
   }

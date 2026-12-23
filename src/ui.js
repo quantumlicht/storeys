@@ -276,7 +276,9 @@ function toolCard(e) {
     add('Rent per day', d.rent && money(d.rent));
     add(d.stay ? 'Per night' : 'Per customer', d.fee && money(d.fee));
     add('Open', d.open && `${d.open[0]}:00 to ${d.open[1]}:00`);
+    add('Seats', d.seat);
     add('Upkeep per day', d.up && money(d.up));
+    add('Covers its costs at', d.vis && Math.ceil(d.up / d.fee) + ' customers');
   }
   const how = raze
     ? ''
@@ -374,7 +376,19 @@ function inspect() {
               ? 'Reserved for a VIP'
               : 'Vacant',
       ]);
-    if (d.vis) rows.push(['Customers today', r.today || 0], ['Inside now', `${r.in} of ${d.seat}`]);
+    if (d.vis) {
+      const t = trade([r]);
+      rows.push(
+        ['Inside now', `${r.in} of ${d.seat}${r.line?.length ? ` + ${r.line.length} waiting` : ''}`],
+        ['Customers today', r.today || 0],
+        ['Turned away today', r.away || 0],
+      );
+      if (t.k !== 'new')
+        rows.push(
+          ['Usual day', `${Math.round(t.served)} served, ${Math.round(t.away)} lost`],
+          ['Usual profit', money(t.profit)],
+        );
+    }
     if (d.rent) rows.push(['Rent per day', money(d.rent * [0.8, 1, 1.25][r.price])]);
     if (d.fee)
       rows.push([
@@ -393,7 +407,7 @@ function inspect() {
     if (d.n0 || d.vis) rows.push(['Happiness', Math.round(eff(r)) + ' of 100']);
   }
   const w = d.n0 || d.vis ? why(r) : [],
-    h = `<header><h2>${d.n}</h2><button class="x" data-k="close" aria-label="Close">✕</button></header><dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>${d.shaft ? `<p class="note">${PERIODS[period()][0]}, ${wkend() ? 'weekend' : 'weekday'}: ${running(r)} of ${r.cars.length} running, idle cars wait ${PARK[slot(r)[0]].toLowerCase()}.</p><div class="row"><button data-k="sched">Timetable and stops</button></div>` : ''}${w.map((t) => `<p class="warn" style="margin-top:6px;font-size:14px">${t}</p>`).join('')}${d.rent || d.fee ? `<div class="row" role="group" aria-label="Price">${['Low', 'Standard', 'High'].map((t, i) => `<button data-p="${i}" aria-pressed="${r.price === i}">${t}</button>`).join('')}</div>${list(r.t).some((o) => o.price !== r.price) ? '<div class="row"><button data-k="all">Use this price for every ' + d.n.toLowerCase() + '</button></div>' : list(r.t).length > 1 ? `<p class="note">All ${list(r.t).length} use this price, and new ones will too.</p>` : ''}` : ''}${bt.length ? `<div class="row">${bt.map(([k, l, x]) => `<button data-k="${k}" ${x ? 'disabled' : ''}>${l}</button>`).join('')}</div>` : ''}`;
+    h = `<header><h2>${d.n}</h2><button class="x" data-k="close" aria-label="Close">✕</button></header><dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>${d.vis ? ((t) => `<p class="verdict ${t.k}"><b>${t.name}.</b> ${t.tip}</p>`)(trade([r])) : ''}${d.shaft ? `<p class="note">${PERIODS[period()][0]}, ${wkend() ? 'weekend' : 'weekday'}: ${running(r)} of ${r.cars.length} running, idle cars wait ${PARK[slot(r)[0]].toLowerCase()}.</p><div class="row"><button data-k="sched">Timetable and stops</button></div>` : ''}${w.map((t) => `<p class="warn" style="margin-top:6px;font-size:14px">${t}</p>`).join('')}${d.rent || d.fee ? `<div class="row" role="group" aria-label="Price">${['Low', 'Standard', 'High'].map((t, i) => `<button data-p="${i}" aria-pressed="${r.price === i}">${t}</button>`).join('')}</div>${list(r.t).some((o) => o.price !== r.price) ? '<div class="row"><button data-k="all">Use this price for every ' + d.n.toLowerCase() + '</button></div>' : list(r.t).length > 1 ? `<p class="note">All ${list(r.t).length} use this price, and new ones will too.</p>` : ''}` : ''}${bt.length ? `<div class="row">${bt.map(([k, l, x]) => `<button data-k="${k}" ${x ? 'disabled' : ''}>${l}</button>`).join('')}</div>` : ''}`;
   e.hidden = false;
   if (h !== insKey) {
     insKey = h;
@@ -472,7 +486,7 @@ function menu(mode) {
     return;
   }
   e.innerHTML = `<header><h2>${mode === 'win' ? 'Five stars' : 'Menu'}</h2><button class="x" data-k="close" aria-label="Close">✕</button></header>${mode === 'win' ? `<p>${pop().toLocaleString('en-US')} people live, work and sleep in your tower. It took ${dayN() + 1} days. Keep building if you like.</p>` : ''}
- <h3>How it works</h3><p>Pick something to build, then click or drag. Drag across several floors to fill them. With nothing selected, drag to look around and click any room, lift or person for details.</p><p>Waiting for lifts is what upsets people most. Keep homes and hotel rooms three cells away from cafés, shops and restaurants. City taxes take a bigger share of rent as your rating rises, and building costs climb with height. Tenants leave after two bad days.</p><p><b>Happiness</b> is one room’s score out of 100. Lift waits, noise, high prices and missing lunch lower it; a winter garden raises it. <b>Approval</b> is the average across everyone in the tower.</p><p><b>Lift timetables:</b> click a lift to choose how many cars run, where idle ones wait at each time of day, and which floors it serves. Couriers and cleaners push trolleys that fill passenger lifts unless you build a service lift. From three stars, porters use it at night to empty the bins.</p><p>The <b>Report</b> shows your profit, and when lifts are slowest. <b>Objectives</b> lists what each star needs and the milestones that pay a bonus. Every few days someone will ask you to make a decision; the game pauses while you choose.</p><p>Keys: space pauses, 1 to 4 set speed, arrows pan, + and − zoom, G opens objectives, D makes lifts see-through, M mutes, Ctrl+Z undoes, Esc or right click puts a tool down. On touch, use two fingers to pan and zoom while building.</p>
+ <h3>How it works</h3><p>Pick something to build, then click or drag. Drag across several floors to fill them. With nothing selected, drag to look around and click any room, lift or person for details.</p><p>Waiting for lifts is what upsets people most. Keep homes and hotel rooms three cells away from cafés, shops and restaurants. City taxes take a bigger share of rent as your rating rises, and building costs climb with height. Tenants leave after two bad days.</p><p><b>Happiness</b> is one room’s score out of 100. Lift waits, noise, high prices and missing lunch lower it; a winter garden raises it. <b>Approval</b> is the average across everyone in the tower.</p><p><b>Businesses</b> make money from a few customers a day, so watch the busiest hour. Click one for its verdict. Overcrowded ones turn people away: tenants go hungry and you lose sales. From two stars, residents also want somewhere to go, such as a shop or cinema.</p><p><b>Lift timetables:</b> click a lift to choose how many cars run, where idle ones wait at each time of day, and which floors it serves. Couriers and cleaners push trolleys that fill passenger lifts unless you build a service lift. From three stars, porters use it at night to empty the bins.</p><p>The <b>Report</b> shows your profit, and when lifts are slowest. <b>Objectives</b> lists what each star needs and the milestones that pay a bonus. Every few days someone will ask you to make a decision; the game pauses while you choose.</p><p>Keys: space pauses, 1 to 4 set speed, arrows pan, + and − zoom, G opens objectives, D makes lifts see-through, M mutes, Ctrl+Z undoes, Esc or right click puts a tool down. On touch, use two fingers to pan and zoom while building.</p>
  <h3>Building keys</h3><p>Press a key again to put the tool down. Hold Shift to build over existing rooms: the old room’s 40% refund comes off the price.</p><dl class="keys">${Object.entries(
    KEYS,
  )
@@ -604,6 +618,19 @@ function bars(id, title, vals, name, fmt, tick) {
   const say = (i) => `${name(i)}: ${fmt(vals[i])}`;
   return `<h3>${title}</h3><p class="read" id="${id}">${hi > 0 ? 'Highest, ' + say(top) : ''}</p><div class="bars" data-for="${id}">${vals.map((v, i) => `<div tabindex="0" role="img" aria-label="${v === null ? name(i) + ': no trips' : say(i)}"><i class="${v < 0 ? 'neg' : ''}" style="height:${(Math.abs(v || 0) / span) * 100}%;bottom:${((v < 0 ? v - lo : -lo) / span) * 100}%"></i></div>`).join('')}</div><div class="ticks">${vals.map((_, i) => `<span>${tick(i)}</span>`).join('')}</div>`;
 }
+/* one line per kind of business: how many you have, how they do, and what to do about it */
+function tradeReport() {
+  const l = byKind();
+  if (!l.length) return '';
+  const rank = { over: 0, quiet: 1, busy: 2, healthy: 3, new: 4 };
+  return `<h3>Businesses</h3><p>Average for each one over the last five days.</p><ul class="miles">${l
+    .sort((a, b) => rank[a.k] - rank[b.k])
+    .map(
+      (b) =>
+        `<li><b>${D[b.t].n}${b.l.length > 1 ? `, ${b.l.length} of them` : ''}</b><span class="verdict ${b.k}">${b.name}</span><small>${b.k === 'new' ? b.tip : `${Math.round(b.served)} customers a day, ${Math.round(b.away)} turned away, ${money(b.profit)} profit.${b.k === 'over' || b.k === 'quiet' ? ' ' + b.tip : ''}`}</small></li>`,
+    )
+    .join('')}</ul>`;
+}
 /* how much work the stairs take off the lifts, then each staircase, busiest first */
 function stairsReport() {
   const l = list('stairs')
@@ -649,6 +676,7 @@ function reportBody() {
        )
      : '<h3>Average lift wait by hour</h3><p>Come back after a full day to see when your lifts struggle.</p>'
  }
+ ${tradeReport()}
  ${stairsReport()}
  <h3>Lifts</h3><dl>${lifts.map((r) => `<dt>${D[r.t].n}, cell ${r.x + 1}, floors ${r.lo} to ${r.hi}</dt><dd>${r.cars.length} ${r.cars.length > 1 ? 'cars' : 'car'}, ${Math.round(r.waits)} min</dd>`).join('')}</dl>
  ${L.length ? `<h3>Yesterday’s books</h3><dl>${L.map(([k, v]) => `<dt>${k}</dt><dd>${money(v)}</dd>`).join('')}</dl>` : ''}

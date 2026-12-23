@@ -26,6 +26,7 @@ Lifts and stairs sit on their own layer (`way`) in front of rooms (`occ`), so th
 - `src/sim.js`: room catalogue (`D`), state, routing, people, lifts, schedules, economy, building rules, saves
 - `src/city.js`: decisions, timed effects, milestones, and the people you can click
 - `src/guests.js`: waste rounds, the inspector and VIP guests
+- `src/trade.js`: business queues, daily figures and complaints
 - `src/render.js`: canvas drawing
 - `src/audio.js`: synthesised effects and ambience, no audio files
 - `src/ui.js`: interface, input, main loop

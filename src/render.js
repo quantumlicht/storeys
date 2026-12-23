@@ -1197,6 +1197,14 @@ function draw() {
           });
         }
       }
+  /* queues outside busy businesses */
+  for (const r of items.values())
+    if (r.line?.length && FY(r.f) < Bt && FY(r.f) + FH > T)
+      r.line.forEach((e, i) => {
+        e.w0 = (S.T - e.since) * 2; // they look fed up sooner than people at a lift
+        const x = r.x >= 3 ? r.x - 0.4 - i * 0.45 : r.x + r.w + 0.4 + i * 0.45;
+        crowd.push(e, x * CW, FY(r.f) + 33);
+      });
   for (const a of agents) {
     if (a.st === 'ride') continue;
     const y = -(a.st === 'stair' ? a.y : a.f) * FH - 3;
