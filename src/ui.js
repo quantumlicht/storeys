@@ -53,7 +53,6 @@ $('build').onclick = (e) => {
   const b = e.target.closest('button');
   if (b && !b.disabled) {
     setTool(tool === b.dataset.t ? null : b.dataset.t);
-    if (tool) toast(D[tool].d);
   }
 };
 function setTool(t) {
@@ -158,9 +157,57 @@ function ui() {
 }
 $('goal').onclick = () => $('goal').classList.toggle('open');
 let insKey = '';
+/* what the selected tool does, what it costs to run, and how to place it */
+function toolCard(e) {
+  const raze = tool === 'raze',
+    d = raze
+      ? { n: 'Demolish', d: 'Click a room to remove it and recover 40% of its price. Undo brings it back.' }
+      : D[tool],
+    rows = [];
+  const add = (k, v) => v && rows.push([k, v]);
+  if (!raze) {
+    add('Price', money(d.c) + (d.cell ? ' a tile' : ''));
+    if (d.shaft) {
+      add('Each floor served', money(4000));
+      add('Extra car', money(d.car));
+      add('People per car', d.cap);
+    }
+    if (d.w) add('Width', d.w + ' cells');
+    add(tool === 'hotel' ? 'Guests' : 'People', d.n0);
+    add('Rent per day', d.rent && money(d.rent));
+    add(tool === 'hotel' ? 'Per night' : 'Per customer', d.fee && money(d.fee));
+    add('Open', d.open && `${d.open[0]}:00 to ${d.open[1]}:00`);
+    add('Power use', d.p);
+    add('Power supplied', d.gives);
+    add('Upkeep per day', d.up && money(d.up));
+  }
+  const how = raze
+    ? ''
+    : d.shaft
+      ? 'Press on the lowest floor and drag up. To extend a lift, start the drag on its shaft.'
+      : d.uniq
+        ? 'Click where it should go. You can only have one.'
+        : tool === 'stairs'
+          ? 'Click a clear spot on the lower floor.'
+          : 'Click for one, or drag sideways for a row.' +
+            (tool === 'lobby' ? ' It can run to both edges of your lot.' : '');
+  const tip = {
+    apt: 'Keep it 3 cells away from cafés, shops, restaurants and plants, or the noise upsets residents.',
+    hotel: 'Needs housekeeping in the tower, and quiet neighbours.',
+    cafe: 'Without one, office staff find no lunch and their happiness drops.',
+    slab: 'Rooms include their own floor. Use this to fill gaps, so people can walk past and the next storey has support.',
+    plant: 'Dig first: lay bare floor in the basement below your lobby.',
+    metro: 'Extend a lift down to it, or nobody can use it.',
+    express: 'Pair it with a standard lift that shares a 10th floor, so people can change over.',
+  }[tool];
+  const h = `<header><h2>${d.n}</h2><button class="x" data-k="close" aria-label="Stop building">✕</button></header><p>${d.d}</p><dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>${how ? `<p><b>To place:</b> ${how}</p>` : ''}${tip ? `<p class="hint">${tip}</p>` : ''}`;
+  e.hidden = false;
+  if (h !== insKey) e.innerHTML = insKey = h;
+}
 function inspect() {
   const r = items.get(sel),
     e = $('insp');
+  if (!r && tool) return toolCard(e);
   if (!r) {
     e.hidden = true;
     insKey = '';
@@ -214,6 +261,7 @@ function inspect() {
 $('insp').addEventListener('click', (e) => {
   const b = e.target.closest('button'),
     r = items.get(sel);
+  if (b && !r && tool) return setTool(null);
   if (!b || !r) return;
   const k = b.dataset.k;
   if (b.dataset.p) r.price = +b.dataset.p;
@@ -238,7 +286,7 @@ function menu(mode) {
   const L = Object.entries(S.last);
   e.innerHTML = `<header><h2>${mode === 'win' ? 'Five stars' : 'Menu'}</h2><button class="x" data-k="close" aria-label="Close">✕</button></header>${mode === 'win' ? `<p>${pop().toLocaleString('en-US')} people live, work and sleep in your tower. It took ${dayN() + 1} days. Keep building if you like.</p>` : ''}
  <h3>Yesterday’s books</h3>${L.length ? `<dl>${L.map(([k, v]) => `<dt>${k}</dt><dd>${money(v)}</dd>`).join('')}</dl>` : '<p>The first day’s accounts close at midnight.</p>'}
- <h3 style="margin-top:14px">How it works</h3><p>Pick something to build, then click or drag. Drag across several floors to fill them. With nothing selected, drag to look around and click any room for its details.</p><p>Waiting for lifts is what upsets people most. Keep homes and hotel rooms three cells away from cafés, shops and plants. City taxes take a bigger share of rent as your rating rises, and building costs climb with height. Tenants leave after two bad days.</p><p>Keys: space pauses, 1 to 4 set speed, arrows pan, + and − zoom, M mutes, Ctrl+Z undoes, Esc cancels. On touch, use two fingers to pan and zoom while building.</p>
+ <h3 style="margin-top:14px">How it works</h3><p>Pick something to build, then click or drag. Drag across several floors to fill them. With nothing selected, drag to look around and click any room for its details.</p><p>Waiting for lifts is what upsets people most. Keep homes and hotel rooms three cells away from cafés, shops and plants. City taxes take a bigger share of rent as your rating rises, and building costs climb with height. Tenants leave after two bad days.</p><p><b>Happiness</b> is one room’s score out of 100. Lift waits, noise, high prices, missing lunch and power shortages lower it; a winter garden raises it. <b>Approval</b> is the average across everyone in the tower. <b>Power</b> comes from the street at first; past that limit you need a power plant.</p><p>Keys: space pauses, 1 to 4 set speed, arrows pan, + and − zoom, M mutes, Ctrl+Z undoes, Esc cancels. On touch, use two fingers to pan and zoom while building.</p>
  <h3 style="margin-top:14px">Sound</h3>${[
    ['fx', 'Effects'],
    ['amb', 'City and weather'],
@@ -340,7 +388,10 @@ function home() {
       break;
     }
   cam.z = vw < 600 ? 1.05 : clamp(vw / 560, 1.2, 1.9);
-  cam.x = (W * CW) / 2;
+  const lob = built[row(built[row(1)].some((v) => v) ? 1 : 0)].map((v) => (v ? 1 : 0)),
+    a = lob.indexOf(1),
+    b = lob.lastIndexOf(1);
+  cam.x = ((a < 0 ? W : a + b + 1) * CW) / 2;
   cam.y = -Math.min(t, vh / FH / cam.z / 2 - 1.6) * FH - (vw < 600 ? 20 : 0);
   cam.y = Math.min(cam.y, -(vh / 2 - (vw < 600 ? 130 : 70)) / cam.z);
   bound();
@@ -422,7 +473,11 @@ cv.onpointerup = (e) => {
   const c = cell(e);
   if (drag.build && ghost) {
     if (tool === 'raze') demolish(c.f, c.cx);
-    else commit(plan(tool, ghost));
+    else {
+      const off = ghost.x1 < 0 || ghost.x1 >= W;
+      commit(plan(tool, ghost));
+      if (off) toast(`That is the edge of your lot, which is ${W} cells wide. Build up from here.`);
+    }
     ghost = null;
   } else if (!drag.build && drag.m <= 4 && e.button === 0) {
     const r = items.get(O(c.f, c.cx));

@@ -375,3 +375,34 @@ textarea {
   height: 44px;
   accent-color: var(--coral);
 }
+#insp p {
+  margin: 8px 0;
+  font-size: 14px;
+}
+#insp .hint {
+  padding-top: 8px;
+  border-top: 1px solid var(--pine3);
+  color: var(--gold);
+}
+@media (max-width: 699px) {
+  #insp:has(.hint) dl,
+  #insp:has([aria-label='Stop building']) dl {
+    display: none;
+  }
+  #insp {
+    max-height: 45%;
+  }
+}
+@media (max-width: 699px) {
+  main:has([aria-label='Stop building']) #goal {
+    display: none;
+  }
+  #insp:has([aria-label='Stop building']) {
+    top: 12px;
+    bottom: auto;
+    padding: 8px 12px;
+  }
+  #insp:has([aria-label='Stop building']) p {
+    margin: 4px 0;
+  }
+}

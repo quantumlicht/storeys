@@ -5,7 +5,7 @@ const $ = (i) => document.getElementById(i),
   rnd = (a, b) => a + R() * (b - a),
   pick = (a) => a[(R() * a.length) | 0],
   clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const W = 60,
+const W = 90, // lot width; saves from narrower lots load with the new space on the right
   LO = -5,
   HI = 40,
   CW = 12,
@@ -951,6 +951,13 @@ function advice() {
   if (it.some((r) => r.hungry > 6)) return 'Workers cannot find lunch. Build another café.';
   const n = it.filter((r) => r.n && D[r.t].rent && eff(r) < 38)[0];
   if (n) return `${D[n.t].n} on floor ${n.f} is unhappy. ${why(n)[0] || ''}`;
+  if (S.star === 1 && S.cash > 60000) {
+    if (list('office').length < 7)
+      return 'First steps: pick Office, then drag along floor 2 or 3 beside the lift. Each one brings 8 people and $7,000 a day.';
+    if (list('lift').every((l) => l.cars.length < 2))
+      return 'Next: click the lift shaft and add a second car, so the morning rush does not queue.';
+    return 'Keep adding offices or apartments. When an upper floor is full, drag from the lift upwards to extend it.';
+  }
   if (S.cash > 150000)
     return 'Cash is idle. Another floor of offices or apartments will pay it back within a week.';
   return 'All running smoothly. Rent is paid at midnight.';
@@ -1014,7 +1021,7 @@ function check(t, f, x) {
     w = d.w || 1;
   let c = d.cell ? d.c : priceAt(t, f) + bare(f, x, w);
   const no = (e) => ({ e, c });
-  if (x < 0 || x + w > W) return no('That is outside your lot.');
+  if (x < 0 || x + w > W) return no('That is past the edge of your lot.');
   if (f < LO || f > HI) return no('That is as far as you can build.');
   if (d.cell) {
     if (t === 'lobby' && f) return no('Lobby goes at street level.');
@@ -1333,9 +1340,10 @@ function load(o) {
 }
 function starter() {
   blank();
-  for (let x = 16; x < 44; x++) built[row(0)][x] = 2;
-  mk('lift', 0, 29, { lo: 0, hi: 3 });
-  mk('cafe', 0, 34);
+  const M = 15; // starts the tower near the middle of the lot
+  for (let x = M + 16; x < M + 44; x++) built[row(0)][x] = 2;
+  mk('lift', 0, M + 29, { lo: 0, hi: 3 });
+  mk('cafe', 0, M + 34);
   for (const [t, f, x] of [
     ['office', 1, 17],
     ['office', 1, 23],
@@ -1344,11 +1352,11 @@ function starter() {
     ['office', 2, 23],
     ['office', 2, 32],
   ]) {
-    const r = mk(t, f, x);
+    const r = mk(t, f, M + x);
     r.n = D[t].n0;
     if (t === 'apt') r.in = 4;
   }
-  for (let x = 17; x < 44; x++) built[row(1)][x] ||= 1;
+  for (let x = M + 17; x < M + 44; x++) built[row(1)][x] ||= 1;
   graph();
   power();
   for (const r of items.values()) sched(r, 0);

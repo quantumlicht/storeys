@@ -467,6 +467,25 @@ function draw() {
     g.stroke();
   }
   g.setLineDash([]);
+  /* survey signs at both ends of the lot; the boundary runs full height while building */
+  for (const [x, s] of [
+    [0, -1],
+    [W * CW, 1],
+  ]) {
+    if (tool) {
+      box(g, s < 0 ? L : x, T, s < 0 ? x - L : Rr - x, -T, '#0d3a3b55');
+      box(g, x - 1, T, 2, -T, '#ff7657');
+    }
+    const X = x + s * 34;
+    box(g, X - 1, -26, 2, 26, '#7a4b32');
+    box(g, X - 27, -44, 54, 20, '#fff', 2);
+    box(g, X - 27, -44, 54, 3, '#ff7657');
+    g.fillStyle = '#10312f';
+    g.font = '600 7px Lexend,sans-serif';
+    g.textAlign = 'center';
+    g.fillText('Edge of', X, -34);
+    g.fillText('your lot', X, -27);
+  }
   /* bare floors and lobby */
   for (let f = LO; f <= HI; f++) {
     const y = FY(f);
@@ -753,7 +772,11 @@ function draw() {
         g.lineWidth = 1.4;
         g.strokeRect(p.x * CW, y, p.w * CW, H);
       }
-      label(c ? money(c) : e, ghost.x1 * CW, FY(ghost.f1) - 8);
+      label(
+        ghost.x1 < 0 || ghost.x1 >= W ? 'Edge of your lot' : c ? money(c) : e,
+        ghost.x1 * CW,
+        FY(ghost.f1) - 8,
+      );
     }
   }
   g.restore();
