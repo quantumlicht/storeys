@@ -34,6 +34,7 @@ Towers can rise to floor 100 and go down to basement 15.
 - `src/render.js`: canvas drawing
 - `src/audio.js`: synthesised effects and ambience, no audio files
 - `src/insight.js`: hourly lift logs, what each lift needs, and the places that hints point to
+- `src/deals.js`: contracts from the city and the landmark goal
 - `src/ui.js`: interface, input, main loop
 
 The files are plain scripts sharing one scope, loaded in that order, so the game also runs from `file://`. Most balance numbers are in `D`, `STAR` and `TAX` at the top of `sim.js`.

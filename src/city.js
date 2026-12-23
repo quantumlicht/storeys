@@ -163,9 +163,9 @@ const MILES = [
   {
     id: 'calm',
     n: 'No queues',
-    d: 'With 200 people, keep yesterday’s average lift wait under 8 minutes.',
+    d: 'With 200 people, keep a weekday’s average lift wait under 8 minutes.',
     r: 60000,
-    v: () => [pop() >= 200 && avgWait() > 0 && avgWait() < 8 ? 1 : 0, 1],
+    v: () => [pop() >= 200 && (dayN() - 1) % 7 < 5 && avgWait() > 0 && avgWait() < 8 ? 1 : 0, 1],
   },
   {
     id: 'deep',
@@ -236,6 +236,78 @@ const MILES = [
   },
   { id: 'town', n: 'A vertical town', d: 'Reach 5,000 people.', r: 3000000, v: () => [pop(), 5000] },
   { id: 'hundred', n: 'One hundred', d: 'Open a room on floor 100.', r: 5000000, v: () => [topFloor(), 100] },
+  /* the hard ones: running a tower well, not just building it */
+  {
+    id: 'word',
+    n: 'As good as your word',
+    d: 'Keep 5 contracts with the city.',
+    r: 250000,
+    v: () => [S.deals, 5],
+  },
+  {
+    id: 'quiet',
+    n: 'Peace and quiet',
+    d: 'Have 20 occupied apartments, with no noise in any of them.',
+    r: 200000,
+    v: () => {
+      const l = list('apt').filter((r) => r.n);
+      return [l.length < 20 ? l.length : 20 - Math.min(20, l.filter((r) => noise(r)).length), 20];
+    },
+  },
+  {
+    id: 'flow',
+    n: 'Not a bottleneck in sight',
+    d: 'With 1,000 people, have at least 10 busy storeys after a weekday, none with a 15-minute wait at its worst hour.',
+    r: 600000,
+    v: () => {
+      const all = pop() < 1000 ? [] : floorChecks().filter((c) => S.floors[c.f].past.some((d) => !d[6])); // weekends are too easy
+      return [all.length < 10 ? 0 : all.filter((c) => c.wait < SLOW).length, Math.max(10, all.length)];
+    },
+  },
+  {
+    id: 'rave',
+    n: 'Nothing to complain about',
+    d: 'Get 95 out of 100 from a VIP.',
+    r: 300000,
+    v: () => [S.bestVip, 95],
+  },
+  {
+    id: 'packed',
+    n: 'Not a room to spare',
+    d: 'With 2,000 people, have every office and apartment let.',
+    r: 750000,
+    v: () => [pop() >= 2000 ? letRooms().filter((r) => r.n).length : 0, Math.max(1, letRooms().length)],
+  },
+  {
+    id: 'feast',
+    n: 'The whole city eats here',
+    d: 'Serve 5,000 customers in one day.',
+    r: 1000000,
+    v: () => [S.served, 5000],
+  },
+  {
+    id: 'grand',
+    n: 'Grand hotel',
+    d: 'Host 100 hotel stays in one day.',
+    r: 800000,
+    v: () => [S.nights, 100],
+  },
+  {
+    id: 'name',
+    n: 'A household name',
+    d: 'Reach 85 for your name in the city, with 1,500 people.',
+    r: 800000,
+    v: () => [pop() >= 1500 ? Math.floor(S.rep) : 0, 85],
+  },
+  {
+    id: 'rich',
+    n: 'Money machine',
+    d: 'Earn $5,000,000 profit in one day.',
+    r: 2500000,
+    v: () => [Math.max(0, S.days.at(-1)?.[0] || 0), 5e6],
+  },
+  { id: 'bond', n: 'The city’s favourite', d: 'Keep 20 contracts.', r: 2000000, v: () => [S.deals, 20] },
+  { id: 'metro', n: 'Metropolis', d: 'Reach 8,000 people.', r: 6000000, v: () => [pop(), 8000] },
 ];
 const prize = (m) => Math.round(m.r * rules().bonus);
 function milestones() {
@@ -279,9 +351,11 @@ const HOW = {
     `Place the metro station directly below your lobby. It is ${D.metro.w} cells wide and brings its own floor. Then extend a lift down to it. Below ground you also need a waste room, or floors start to smell. Then pass the inspection: short lift waits, quiet homes, clean floors and somewhere to eat.`,
   5: () =>
     `The observatory needs floor ${D.obs.fmin} or higher, ${D.obs.w} clear cells and about ${money(priceAt('obs', D.obs.fmin))}. Nothing can stand above it, and a lift must reach it. VIPs come once you have a hotel suite: give them what they ask for. To keep waits short, build a sky lobby halfway up: an express lift brings people to it and local lifts take over.`,
+  6: () =>
+    'This is about running a tower well for a long time. Take the contracts you can keep, please every VIP, and work through the milestones. At this size, waits decide everything: use Bottlenecks by storey in the Report, and add a second sky lobby around floor 30.',
 };
 function needs(n) {
-  const g = STAR[n],
+  const g = STAR[n] || LANDMARK,
     l = [['People', pop(), g.pop, `${pop().toLocaleString('en-US')} of ${g.pop.toLocaleString('en-US')}`]];
   if (g.app) l.push(['Approval', appr(), g.app, `${appr()}%, needs ${g.app}%`]);
   if (g.visit)
@@ -309,6 +383,22 @@ function needs(n) {
       open ? 'Open' : list(g.has).length ? 'Built, not connected' : 'Not built',
     ]);
   }
+  if (g.deals)
+    l.push([
+      'Contracts kept',
+      Math.min(S.deals, g.deals),
+      g.deals,
+      `${S.deals} of ${g.deals}`,
+      String(g.deals),
+    ]);
+  if (g.miles)
+    l.push([
+      'Milestones',
+      Math.min(S.done.length, g.miles),
+      g.miles,
+      `${S.done.length} of ${g.miles}`,
+      String(g.miles),
+    ]);
   if (g.hold)
     l.push([
       'All of this, without a break',

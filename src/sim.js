@@ -335,6 +335,17 @@ function blank() {
     lvl: 1,
     rep: 75,
     floors: {},
+    deal: null,
+    offer: null,
+    lastDeal: '',
+    nextDeal: 4,
+    deals: 0,
+    mood: 0, // yesterday's approval from 8:00 to 20:00
+    felt: [0, 0],
+    wasServed: 0,
+    wasNights: 0,
+    bestVip: 0,
+    landmark: 0,
     star: 1,
     led: {},
     last: {},
@@ -1081,6 +1092,11 @@ function midnight() {
     appr(),
   ]);
   if (S.days.length > 14) S.days.shift();
+  S.mood = S.felt[1] ? S.felt[0] / S.felt[1] : appr();
+  S.felt = [0, 0];
+  S.wasServed = S.served;
+  S.wasNights = S.nights;
+  dealNight(dayN() - 1);
   S.wl = S.w;
   S.w = hours();
   S.mods = S.mods.filter((m) => S.T < m.until);
@@ -1111,6 +1127,8 @@ function hourly() {
       }
   if (h >= 8 && h <= 20) {
     talk();
+    S.felt[0] += appr();
+    S.felt[1]++;
     for (const r of items.values())
       if (D[r.t].rent && r.n) {
         r.felt ||= [0, 0];
@@ -1122,6 +1140,7 @@ function hourly() {
   milestones();
   if (h === 14) maybeAsk();
   guestHour(h);
+  dealHour();
   if (h === 20) owners();
 }
 function clean() {
@@ -1218,20 +1237,32 @@ const meets = (g) =>
   appr() >= (g.app || 0) &&
   (!g.has || list(g.has).some(reach)) &&
   (!g.visit || S.passed) &&
-  S.vips >= (g.vips || 0);
+  S.vips >= (g.vips || 0) &&
+  S.deals >= (g.deals || 0) &&
+  S.done.length >= (g.miles || 0);
 function rate() {
-  const g = STAR[S.star + 1];
+  const g = nextGoal(),
+    last = S.star === 5;
   if (!g) return;
   if (!meets(g)) {
     if (S.hold > 5)
       toast(
-        `The ${S.star + 1}-star clock is back to zero: ${pop() < g.pop ? 'the population' : appr() < (g.app || 0) ? 'approval' : 'a requirement'} slipped.`,
+        `The ${last ? 'landmark' : S.star + 1 + '-star'} clock is back to zero: ${pop() < g.pop ? 'the population' : appr() < (g.app || 0) ? 'approval' : 'a requirement'} slipped.`,
       );
     S.hold = 0;
   } else if (++S.hold === 1 && g.hold)
-    toast(`You meet every requirement for ${S.star + 1} stars. Keep it up for ${g.hold} hours.`, 6000);
+    toast(
+      `You meet every requirement for ${last ? 'landmark status' : S.star + 1 + ' stars'}. Keep it up for ${g.hold} hours.`,
+      6000,
+    );
   if (S.hold > (g.hold || 0)) {
     S.hold = 0;
+    if (last) {
+      S.landmark = 1;
+      stale = true;
+      sound('star');
+      return menu('win');
+    }
     S.star++;
     stale = true; // the lobby is refitted for every star
     if (S.star === 3) {
@@ -1781,6 +1812,16 @@ function dump() {
       nv: S.nextVip,
       vp: S.vip,
       vc: S.vips,
+      de: S.deal,
+      of: S.offer,
+      ld: S.lastDeal,
+      nd: S.nextDeal,
+      dk: S.deals,
+      md: Math.round(S.mood),
+      ws: S.wasServed,
+      wn: S.wasNights,
+      bv: S.bestVip,
+      lm: S.landmark,
       hl: S.hold,
       dp: S.deep,
     },
@@ -1858,6 +1899,29 @@ function load(o) {
         .slice(-5)
         .map((d) => [23, 1e4, 1e6, 1e6, 100, 1e6, 1].map((top, i) => Math.round(num(arr(d)[i], 0, top, 0)))),
     };
+  const deal = (v) =>
+    v && DEALS.some((d) => d.id === v.id)
+      ? { id: v.id, goal: Math.round(num(v.goal, 1, 1e12, 1)), pay: Math.round(num(v.pay, 0, 1e9, 0)) }
+      : null;
+  S.offer = deal(o.S.of);
+  offerUp = false;
+  S.deal = deal(o.S.de);
+  if (S.deal)
+    Object.assign(S.deal, {
+      from: num(o.S.de.from, 0, 1e6, 0),
+      start: Math.round(num(o.S.de.start, 0, 1e6, dayN() + 1)),
+      end: Math.round(num(o.S.de.end, 0, 1e6, dayN() + 5)),
+      n: num(o.S.de.n, -1e12, 1e12, 0),
+      bad: o.S.de.bad ? 1 : 0,
+    });
+  S.lastDeal = String(o.S.ld || '').slice(0, 12);
+  S.nextDeal = Math.round(num(o.S.nd, 0, 1e6, dayN() + 2));
+  S.deals = Math.round(num(o.S.dk, 0, 1e6, 0));
+  S.mood = num(o.S.md, 0, 100, 0);
+  S.wasServed = Math.round(num(o.S.ws, 0, 1e7, 0));
+  S.wasNights = Math.round(num(o.S.wn, 0, 1e6, 0));
+  S.bestVip = Math.round(num(o.S.bv, 0, 100, 0));
+  S.landmark = o.S.lm ? 1 : 0;
   S.done = MILES.map((m) => m.id).filter((i) => arr(o.S.done).includes(i));
   S.days = arr(o.S.days)
     .slice(-14)
@@ -1892,7 +1956,7 @@ function load(o) {
     }
   });
   S.deep = Math.min(S.deep, Math.round(num(o.S.dp, LO, 0, 0)));
-  S.hold = Math.round(num(o.S.hl, 0, 100, 0));
+  S.hold = Math.round(num(o.S.hl, 0, 200, 0));
   const h = hour(),
     we = wkend();
   for (const r of o.i) {

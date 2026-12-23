@@ -133,6 +133,23 @@ with sync_playwright() as p:
     ok('storeys are ranked by time lost, with a cause',r==['0,2','mostly going down',True,True,True,2,'10,20,6,0,0,1,0'],r)
     pg.click('[data-jam="2"]');pg.wait_for_timeout(1200);a=E("[$('dlg').hidden,Math.abs(cam.y+2.5*FH)<2]");pg.click('[data-k=report]');pg.click('[data-jamlifts="2"]');pg.wait_for_timeout(1200);b2=E("[sel===list('lift')[0].id,Math.abs(cam.y+2.5*FH)<2]")
     E("()=>{buyCars(list('lift')[0],1)}");ok('and lead there, until the lifts change',a==[True,True] and b2==[True,True] and E('jams().length')==0,[a,b2])
+    # contracts
+    quiet="$('ask').hidden=true;cards=[];"
+    r=E("""()=>{sampleTower();speed=0;S.star=2;S.lvl=1;S.cash=1e6;S.nextAsk=S.nextVip=S.wasteFrom=1e6;S.nextDeal=0;$('ask').hidden=true;cards=[];const o=[];for(let i=0;i<20;i++)S.days[i%5]=[50000,44,70];S.wasServed=200;S.T=1440*8+720;
+      offerDeal();o.push(!!S.offer,!$('ask').hidden);answerDeal(false);$('ask').hidden=true;o.push(S.deal,S.nextDeal);
+      const take=(id,goal)=>{S.deal=null;S.offer={id,goal,pay:100000};answerDeal(true)};
+      take('feast',50);S.served=30;dealHour();o.push(S.deal.n);S.served=0;dealHour();o.push(S.deal.n);S.served=55;const c=S.cash,rp=S.rep;dealHour();o.push(S.deal,S.cash-c,S.rep-rp,S.deals,$('ask').textContent.includes('Contract kept'));$('ask').hidden=true;cards=[];return o}""")
+    ok('contracts are offered, declined, tracked and paid',r==[True,True,None,12,30,30,None,100000,6,1,True],r)
+    r=E("""()=>{const o=[],take=(id,goal)=>{S.deal=null;S.offer={id,goal,pay:100000};answerDeal(true)};take('happy',70);const d0=S.deal.start;S.mood=80;dealNight(d0-1);o.push(S.deal.n);dealNight(d0);S.mood=60;dealNight(d0+1);o.push(S.deal.n);S.mood=71;for(const k of [2,3])dealNight(d0+k);o.push(S.deal.n);
+      load(JSON.parse(JSON.stringify(dump())));o.push(S.deal.n,S.deal.goal,S.deals);ui();o.push($('deal').textContent.includes('2 of 3 days'));dealNight(d0+4);o.push(S.deal,S.deals);$('ask').hidden=true;cards=[];
+      take('climb',40);S.rep=60;const c=S.cash;for(let k=S.deal.start,i=0;S.deal&&i<9;i++)dealNight(k+i);o.push(S.deal,S.cash-c,S.rep,S.deals);$('ask').hidden=true;cards=[];
+      take('fresh',4);const f=S.deal.start;smelly=1;dealHour();dealNight(f);o.push(S.deal.n);smelly=0;dealNight(f+1);o.push(S.deal.n);
+      const h=JSON.parse(JSON.stringify(dump()));h.S.de={id:'<b>',goal:'x'};h.S.of={id:'grow',goal:null,pay:'q'};load(h);o.push(S.deal,S.offer.goal);S.offer=null;return o}""")
+    ok('streaks reset, survive a save, and missing one costs you',r==[0,0,2,2,70,1,True,None,2,None,-30000,50,2,0,1,None,1],r)
+    r=E("""()=>{sampleTower();speed=0;const o=[];S.star=5;S.landmark=0;S.hold=0;S.vips=10;S.deals=8;S.done=MILES.slice(0,20).map(m=>m.id);o.push(meets(LANDMARK));const p=LANDMARK.pop,has=LANDMARK.has;LANDMARK.pop=10;LANDMARK.has='';LANDMARK.app=0;for(let i=0;i<169;i++)rate();ui();o.push(S.star,S.landmark,$('dlg').textContent.includes('golden spire'));shut();load(JSON.parse(JSON.stringify(dump())));o.push(S.landmark,nextGoal());LANDMARK.pop=p;LANDMARK.has=has;LANDMARK.app=75;S.landmark=0;menu('goals');o.push($('dlg').textContent.includes('City landmark, your next goal'));shut();
+      const bad=MILES.filter(m=>{const v=m.v();return !v.every(Number.isFinite)}).map(m=>m.id);o.push(bad.length,new Set(MILES.map(m=>m.id)).size===MILES.length);return o}""")
+    ok('landmark status follows five stars',r==[False,5,1,True,1,None,True,0,True],r)
+    E("()=>{sampleTower();speed=0;S.star=2;S.nextAsk=S.nextVip=S.wasteFrom=1e6;S.nextDeal=0;S.offer={id:'feast',goal:260,pay:120000};showOffer()}");pg.wait_for_timeout(200);pg.screenshot(path=str(SH/'deal1.png'));pg.click('#ask button');E("()=>{S.deal.n=90;ui()}");pg.wait_for_timeout(200);pg.screenshot(path=str(SH/'deal2.png'));pg.click('#goals');pg.wait_for_timeout(200);pg.screenshot(path=str(SH/'deal3.png'));pg.click('#dlg [data-k=close]');ok('the card starts a contract',E("S.deal?.id")=='feast');E("()=>{S.deal=null;S.nextDeal=1e6}")
     # lift checks and going to the trouble
     r=E("""()=>{sampleTower();speed=0;S.star=2;S.cash=1e6;S.nextAsk=S.nextVip=S.wasteFrom=1e6;S.T=1440*8+600;const l=list('lift')[0],o=[];
       setCars(l,2);const d=(h,w,n,q,b)=>[h,w,n,q,2,0,b];l.log=null;const k=()=>liftCheck(l).k;

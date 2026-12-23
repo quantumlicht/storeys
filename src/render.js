@@ -1273,6 +1273,28 @@ function draw() {
       dot(g, X + w, -3.5, 1.6, '#9aa5a8');
     }
   }
+  /* a landmark wears a golden spire on its observatory, with a light that sweeps at night */
+  const crown = S.landmark ? list('obs')[0] : null;
+  if (crown) {
+    const X = (crown.x + crown.w / 2) * CW,
+      y = FY(crown.f);
+    tri(g, '#c98a2b', X - 11, y, X + 11, y, X, y - 104);
+    tri(g, '#ffd166', X - 11, y, X, y, X, y - 104);
+    for (const [k, w] of [
+      [14, 15],
+      [38, 11],
+      [60, 8],
+    ])
+      box(g, X - w, y - k, w * 2, 4, '#fff1c2', 2);
+    dot(g, X, y - 106, 4.5, '#fff1c2');
+    if (h > 18.5 || h < 6) {
+      const a = Math.sin(frame * 0.012) * 190;
+      g.globalAlpha = 0.2;
+      tri(g, '#ffe9a8', X, y - 106, X + a - 24, y - 270, X + a + 24, y - 270);
+      dot(g, X, y - 106, 13, '#ffe9a8');
+      g.globalAlpha = 1;
+    }
+  }
   /* crane on the highest point */
   {
     let tf = -1, // on the ground until something is built

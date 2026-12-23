@@ -450,6 +450,7 @@ function vipVerdict(t) {
         )
         .join(' '),
     }[low];
+  S.bestVip = Math.max(S.bestVip, score);
   if (pay) book('One-offs', pay);
   if (how === 2) {
     S.vips++;
@@ -470,7 +471,7 @@ function vipVerdict(t) {
     [
       [
         how === 2 ? 'Wonderful' : 'Back to work',
-        `${S.vips} delighted VIP${S.vips === 1 ? '' : 's'} so far${S.star === 4 ? `; five stars needs ${STAR[5].vips}` : ''}.`,
+        `${S.vips} delighted VIP${S.vips === 1 ? '' : 's'} so far${S.star === 4 ? `; five stars needs ${STAR[5].vips}` : S.star === 5 && !S.landmark ? `; a landmark needs ${LANDMARK.vips}` : ''}.`,
       ],
       ...(m[low] < 80 && low !== 'fun'
         ? showOpt(low === 'lift' ? slowLifts() : live(suite) ? [suite] : [], 'Slow lifts')

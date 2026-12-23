@@ -298,9 +298,9 @@ function ui() {
     'clock',
     `${String(Math.floor(h)).padStart(2, 0)}:${String(Math.floor((h % 1) * 6) * 10).padStart(2, 0)}`,
   );
-  const G = STAR[S.star + 1];
+  const G = nextGoal();
   if (G) {
-    set('gh', `To reach ${S.star + 1} stars`);
+    set('gh', S.star < 5 ? `To reach ${S.star + 1} stars` : 'To become a landmark');
     const l = [[p >= G.pop, 'Population', `${p} / ${G.pop}`]];
     if (G.app) l.push([a >= G.app, 'Approval', `${a}% / ${G.app}%`]);
     if (G.visit)
@@ -316,12 +316,23 @@ function ui() {
         list(G.has).some(reach) ? 'Open' : list(G.has).length ? 'Not connected' : 'Needed',
       ]);
     if (G.vips) l.push([S.vips >= G.vips, 'Delighted VIPs', `${Math.min(S.vips, G.vips)} / ${G.vips}`]);
+    if (G.deals) l.push([S.deals >= G.deals, 'Contracts kept', `${Math.min(S.deals, G.deals)} / ${G.deals}`]);
+    if (G.miles)
+      l.push([S.done.length >= G.miles, 'Milestones', `${Math.min(S.done.length, G.miles)} / ${G.miles}`]);
     if (G.hold) l.push([false, 'Held for', `${S.hold} / ${G.hold} h`]);
     const s = l.map(([o, n, v]) => `<li class="${o ? 'ok' : ''}"><span>${n}</span>${v}</li>`).join('');
     if ($('gl').dataset.s !== s) $('gl').innerHTML = $('gl').dataset.s = s;
   } else {
-    set('gh', 'Five-star tower');
-    $('gl').innerHTML = `<li class="ok"><span>Milestones</span>${S.done.length} / ${MILES.length}</li>`;
+    set('gh', 'City landmark');
+    $('gl').innerHTML = $('gl').dataset.s =
+      `<li class="ok"><span>Milestones</span>${S.done.length} / ${MILES.length}</li>`;
+  }
+  const o = S.deal;
+  $('deal').hidden = !o;
+  if (o) {
+    const left = dealLeft(o),
+      h = `<b>${dealOf(o).n}</b><span>${dealSays(o)}, ${left > 1 ? left + ' days left' : 'last day'}</span><div class="prog"><i style="width:${clamp((o.n / dealGoal(o)) * 100, 0, 100)}%"></i></div>`;
+    if ($('deal').dataset.s !== h) $('deal').innerHTML = $('deal').dataset.s = h;
   }
   const M = nextMile();
   set(
@@ -658,8 +669,8 @@ function menu(mode) {
     e.querySelector('button').focus();
     return;
   }
-  e.innerHTML = `<header><h2>${mode === 'win' ? 'Five stars' : 'Menu'}</h2><button class="x" data-k="close" aria-label="Close">✕</button></header>${mode === 'win' ? `<p>${pop().toLocaleString('en-US')} people live, work and sleep in your tower. It took ${dayN() + 1} days. Keep building if you like.</p>` : ''}
- <h3>How it works</h3><p>Pick something to build, then click or drag. Drag across several floors to fill them. With nothing selected, drag to look around and click any room, lift or person for details.</p><p>Waiting for lifts is what upsets people most. Keep homes and hotel rooms three cells away from cafés, shops and restaurants. City taxes take a bigger share of rent as your rating rises, and building costs climb with height. ${rules().mood ? `Tenants below ${HAPPY} happiness pay less than full rent, and a tower with low approval fills slowly. ` : ''}Below ${rules().leave} happiness, they leave after two days.</p><p><b>Happiness</b> is one room’s score out of 100. Lift waits, noise, high prices and missing lunch lower it; a winter garden raises it. <b>Approval</b> is the average across everyone in the tower.</p><p><b>Businesses</b> make money from a few customers a day, so watch the busiest hour. Click one for its verdict. Overcrowded ones turn people away: tenants go hungry and you lose sales. From two stars, residents also want somewhere to go, such as a shop or cinema.</p><p><b>Lift timetables:</b> click a lift to choose how many cars run, where idle ones wait at each time of day, and which floors it serves. Couriers and cleaners push trolleys that fill passenger lifts unless you build a service lift. From three stars, porters use it at night to empty the bins.</p><p>The <b>Report</b> shows your profit, which lifts need more cars, which storeys are bottlenecked, and how much each floor cell earns. <b>Show me</b> next to any message takes you to the spot. <b>Objectives</b> lists what each star needs and the milestones that pay a bonus. Every few days someone will ask you to make a decision; the game pauses while you choose.</p><p>Keys: space pauses, 1 to 4 set speed, arrows pan, + and − zoom, G opens objectives, D makes lifts see-through, Z colors rooms by type, M mutes, Ctrl+Z undoes, Esc or right click puts a tool down. On touch, use two fingers to pan and zoom while building.</p>
+  e.innerHTML = `<header><h2>${mode === 'win' ? (S.landmark ? 'A city landmark' : 'Five stars') : 'Menu'}</h2><button class="x" data-k="close" aria-label="Close">✕</button></header>${mode === 'win' ? `<p>${pop().toLocaleString('en-US')} people live, work and sleep in your tower. It took ${dayN() + 1} days. ${S.landmark ? 'The city has put a golden spire on your roof, and you can keep building for as long as you like.' : 'There is one title left: landmark status. Objectives shows what it takes.'}</p>` : ''}
+ <h3>How it works</h3><p>Pick something to build, then click or drag. Drag across several floors to fill them. With nothing selected, drag to look around and click any room, lift or person for details.</p><p>Waiting for lifts is what upsets people most. Keep homes and hotel rooms three cells away from cafés, shops and restaurants. City taxes take a bigger share of rent as your rating rises, and building costs climb with height. ${rules().mood ? `Tenants below ${HAPPY} happiness pay less than full rent, and a tower with low approval fills slowly. ` : ''}Below ${rules().leave} happiness, they leave after two days.</p><p><b>Happiness</b> is one room’s score out of 100. Lift waits, noise, high prices and missing lunch lower it; a winter garden raises it. <b>Approval</b> is the average across everyone in the tower.</p><p><b>Businesses</b> make money from a few customers a day, so watch the busiest hour. Click one for its verdict. Overcrowded ones turn people away: tenants go hungry and you lose sales. From two stars, residents also want somewhere to go, such as a shop or cinema.</p><p><b>Lift timetables:</b> click a lift to choose how many cars run, where idle ones wait at each time of day, and which floors it serves. Couriers and cleaners push trolleys that fill passenger lifts unless you build a service lift. From three stars, porters use it at night to empty the bins.</p><p>The <b>Report</b> shows your profit, which lifts need more cars, which storeys are bottlenecked, and how much each floor cell earns. <b>Show me</b> next to any message takes you to the spot. <b>Objectives</b> lists what each star needs, the milestones that pay a bonus, and your current contract. Contracts are timed jobs from the city: you can turn one down for free, but missing one you accepted costs money and your name. Every few days someone will ask you to make a decision; the game pauses while you choose.</p><p>Keys: space pauses, 1 to 4 set speed, arrows pan, + and − zoom, G opens objectives, D makes lifts see-through, Z colors rooms by type, M mutes, Ctrl+Z undoes, Esc or right click puts a tool down. On touch, use two fingers to pan and zoom while building.</p>
  <h3>Difficulty</h3><p id="lvl-note">${lvlNote()}</p><div class="row">${LEVELS.map((l, i) => `<button data-lvl="${i}" aria-pressed="${S.lvl === i}">${l.n}</button>`).join('')}</div>
  <h3 style="margin-top:14px">Building keys</h3><p>Press a key again to put the tool down. Hold Shift to build over existing rooms: the old room’s 40% refund comes off the price.</p><dl class="keys">${Object.entries(
    KEYS,
@@ -739,6 +750,20 @@ $('dlg').addEventListener('click', (e) => {
   } else return;
   drawSched();
 });
+function dealBody() {
+  const o = S.deal,
+    head = '<h3>Contracts</h3>';
+  if (S.star < 2)
+    return (
+      head +
+      '<p>From two stars, the city offers timed contracts. They pay well if you keep them and cost you if you do not.</p>'
+    );
+  const kept = `${S.deals} kept so far.`;
+  if (!o)
+    return `${head}<p>${kept} ${S.offer ? 'An offer is waiting for you.' : 'The next offer comes in a few days.'}</p>`;
+  const d = dealOf(o);
+  return `${head}<ul class="miles"><li><b>${d.n}</b><span>${dealSays(o)}</span><small>${d.d(o.goal)} Ends at the close of day ${o.end}. Pays ${money(o.pay)}, or costs ${money(Math.round(o.pay * 0.3))} and some of your name.${d.streak ? ' Only full days count.' : ''}</small><div class="prog"><i style="width:${clamp((o.n / dealGoal(o)) * 100, 0, 100)}%"></i></div></li></ul><p>${kept}</p>`;
+}
 function goalsBody() {
   const bar = (a, b) => `<div class="prog"><i style="width:${clamp((a / b) * 100, 0, 100)}%"></i></div>`,
     g = gripes(),
@@ -747,12 +772,12 @@ function goalsBody() {
         .filter((d) => d.s === n)
         .map((d) => d.n.toLowerCase())
         .join(', ');
-  return `<p>Turn an empty lot into the city’s finest address: <b>five stars</b>. Fill the tower with people, keep them happy, and spend the rent on growing. There is no time limit, and you can keep building afterwards.</p>
- <h3>The road to five stars</h3><ol class="road">${[2, 3, 4, 5]
+  return `<p>Turn an empty lot into the city’s finest address: <b>five stars</b>. Fill the tower with people, keep them happy, and spend the rent on growing. After that, one title is left: <b>city landmark</b>.</p>
+ ${dealBody()} <h3>The road to the top</h3><ol class="road">${[2, 3, 4, 5, 6]
    .map((n) => {
-     const done = S.star >= n,
+     const done = n < 6 ? S.star >= n : !!S.landmark,
        now = S.star === n - 1;
-     return `<li class="${done ? 'done' : now ? 'now' : ''}"><b>${'★'.repeat(n)} ${n} stars${done ? ', reached' : now ? ', your next goal' : ''}</b>${
+     return `<li class="${done ? 'done' : now ? 'now' : ''}"><b>${n < 6 ? `${'★'.repeat(n)} ${n} stars` : 'City landmark'}${done ? ', reached' : now ? ', your next goal' : ''}</b>${
        done
          ? ''
          : `<ul>${needs(n)

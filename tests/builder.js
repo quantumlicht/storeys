@@ -110,6 +110,12 @@ function runBuilder({ yes = true, days = 200 } = {}) {
       asks[S.ask] = (asks[S.ask] || 0) + 1;
       answer(yes && S.cost < S.cash * 0.3);
     }
+    if (S.offer) {
+      answerDeal(yes);
+      $('ask').hidden = true;
+    }
+    cards = [];
+    if (!$('ask').hidden) $('ask').hidden = true;
     if (S.star === 3 && !S.passed && !S.visit && S.marks) {
       log.push('inspection failed ' + S.marks);
       invite();
@@ -157,6 +163,6 @@ function runBuilder({ yes = true, days = 200 } = {}) {
       );
     if (S.star === 5) break;
   }
-  log.push('decisions ' + JSON.stringify(asks), 'milestones ' + S.done, `marks ${S.marks}`);
+  log.push('decisions ' + JSON.stringify(asks), 'milestones ' + S.done, `contracts kept ${S.deals}`, `marks ${S.marks}`);
   return log;
 }

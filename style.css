@@ -1030,3 +1030,21 @@ details summary {
     display: none;
   }
 }
+
+#deal {
+  display: grid;
+  gap: 0 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--pine3);
+}
+#deal[hidden] {
+  display: none;
+}
+#deal b {
+  font-weight: 600;
+  color: var(--gold);
+}
+#deal span {
+  color: var(--dim);
+}
