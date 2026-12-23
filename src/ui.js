@@ -58,7 +58,10 @@ $('build').onclick = (e) => {
 function setTool(t) {
   tool = t;
   ghost = null;
-  if (t) sel = 0;
+  if (t) {
+    sel = 0;
+    who = null;
+  }
   $('build')
     .querySelectorAll('button')
     .forEach((b) => b.setAttribute('aria-pressed', b.dataset.t === t));
@@ -91,6 +94,7 @@ function tools() {
     ['mood', 'Mood', over === 'mood'],
     ['out', '−'],
     ['in', '+'],
+    ['report', 'Report'],
     ['menu', 'Menu'],
   ]
     .map(
@@ -111,6 +115,7 @@ $('tools').onclick = (e) => {
   if (k === 'in') zoom(1.25);
   if (k === 'out') zoom(0.8);
   if (k === 'menu') menu();
+  if (k === 'report') report();
 };
 const set = (i, v) => {
   const e = $(i);
@@ -152,6 +157,8 @@ function ui() {
     set('gh', 'Five-star tower');
     $('gl').innerHTML = `<li class="ok"><span>Power</span>${pw.use} / ${pw.cap}</li>`;
   }
+  const M = nextMile();
+  set('mile', M ? `Next milestone: ${M.m.n}. ${M.m.d} Pays ${money(M.m.r)}.` : 'Every milestone reached.');
   set('tip', advice());
   inspect();
 }
@@ -204,10 +211,18 @@ function toolCard(e) {
   e.hidden = false;
   if (h !== insKey) e.innerHTML = insKey = h;
 }
+function personCard(e) {
+  const p = about(who),
+    end = who.dead,
+    h = `<header><h2>${p.name}</h2><button class="x" data-k="close" aria-label="Close">✕</button></header><p>“${end ? (who.wait > 45 ? 'Got there in the end.' : 'Here we are.') : p.say}”</p><dl><dt>${p.role}</dt><dd></dd><dt>Going to</dt><dd>${p.goal}</dd><dt>Right now</dt><dd>${end ? 'Arrived' : p.now}</dd><dt>Lift delays, this trip</dt><dd>${p.lost} min</dd></dl>${end ? '' : `<div class="row"><button data-k="follow" aria-pressed="${follow}">${follow ? 'Following' : 'Follow'}</button></div>`}`;
+  e.hidden = false;
+  if (h !== insKey) e.innerHTML = insKey = h;
+}
 function inspect() {
   const r = items.get(sel),
     e = $('insp');
   if (!r && tool) return toolCard(e);
+  if (!r && who) return personCard(e);
   if (!r) {
     e.hidden = true;
     insKey = '';
@@ -247,21 +262,41 @@ function inspect() {
     if (d.n0 || d.vis) rows.push(['Happiness', Math.round(eff(r)) + ' of 100']);
   }
   const w = d.n0 || d.vis ? why(r) : [],
-    h = `<header><h2>${d.n}</h2><button class="x" data-k="close" aria-label="Close">✕</button></header><dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>${w.map((t) => `<p class="warn" style="margin-top:6px;font-size:14px">${t}</p>`).join('')}${d.rent || d.fee ? `<div class="row" role="group" aria-label="Price">${['Low', 'Standard', 'High'].map((t, i) => `<button data-p="${i}" aria-pressed="${r.price === i}">${t}</button>`).join('')}</div>${d.rent ? '<div class="row"><button data-k="all">Use this price for every ' + d.n.toLowerCase() + '</button></div>' : ''}` : ''}${bt.length ? `<div class="row">${bt.map(([k, l, x]) => `<button data-k="${k}" ${x ? 'disabled' : ''}>${l}</button>`).join('')}</div>` : ''}`;
+    h = `<header><h2>${d.n}</h2><button class="x" data-k="close" aria-label="Close">✕</button></header><dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>${
+      d.shaft
+        ? `<p>Idle cars wait</p><div class="row" role="group" aria-label="Where idle cars wait">${[
+            ['Mixed', 0],
+            ['At street', 1],
+            ['Spread out', 2],
+          ]
+            .map(([t, i]) => `<button data-q="${i}" aria-pressed="${(r.idle || 0) === i}">${t}</button>`)
+            .join(
+              '',
+            )}</div><p class="note">Street suits the morning rush. Spread out suits lunch and going home.</p>`
+        : ''
+    }${w.map((t) => `<p class="warn" style="margin-top:6px;font-size:14px">${t}</p>`).join('')}${d.rent || d.fee ? `<div class="row" role="group" aria-label="Price">${['Low', 'Standard', 'High'].map((t, i) => `<button data-p="${i}" aria-pressed="${r.price === i}">${t}</button>`).join('')}</div>${d.rent ? '<div class="row"><button data-k="all">Use this price for every ' + d.n.toLowerCase() + '</button></div>' : ''}` : ''}${bt.length ? `<div class="row">${bt.map(([k, l, x]) => `<button data-k="${k}" ${x ? 'disabled' : ''}>${l}</button>`).join('')}</div>` : ''}`;
   e.hidden = false;
   if (h !== insKey) {
     insKey = h;
     const f =
       e.contains(document.activeElement) &&
-      (document.activeElement.dataset.k || document.activeElement.dataset.p);
+      (document.activeElement.dataset.k ||
+        document.activeElement.dataset.p ||
+        document.activeElement.dataset.q);
     e.innerHTML = h;
-    if (f) e.querySelector(`[data-k="${f}"],[data-p="${f}"]`)?.focus();
+    if (f) e.querySelector(`[data-k="${f}"],[data-p="${f}"],[data-q="${f}"]`)?.focus();
   }
 }
 $('insp').addEventListener('click', (e) => {
   const b = e.target.closest('button'),
     r = items.get(sel);
   if (b && !r && tool) return setTool(null);
+  if (b && !r && who) {
+    if (b.dataset.k === 'follow') follow = !follow;
+    else who = null;
+    return ui();
+  }
+  if (b?.dataset.q && r) r.idle = +b.dataset.q;
   if (!b || !r) return;
   const k = b.dataset.k;
   if (b.dataset.p) r.price = +b.dataset.p;
@@ -283,10 +318,15 @@ function menu(mode) {
     speed = 0;
     speeds();
   }
-  const L = Object.entries(S.last);
+  if (mode === 'report') {
+    e.innerHTML = `<header><h2>Tower report</h2><button class="x" data-k="close" aria-label="Close">✕</button></header>${reportBody()}`;
+    e.hidden = false;
+    e.scrollTop = 0;
+    e.querySelector('button').focus();
+    return;
+  }
   e.innerHTML = `<header><h2>${mode === 'win' ? 'Five stars' : 'Menu'}</h2><button class="x" data-k="close" aria-label="Close">✕</button></header>${mode === 'win' ? `<p>${pop().toLocaleString('en-US')} people live, work and sleep in your tower. It took ${dayN() + 1} days. Keep building if you like.</p>` : ''}
- <h3>Yesterday’s books</h3>${L.length ? `<dl>${L.map(([k, v]) => `<dt>${k}</dt><dd>${money(v)}</dd>`).join('')}</dl>` : '<p>The first day’s accounts close at midnight.</p>'}
- <h3 style="margin-top:14px">How it works</h3><p>Pick something to build, then click or drag. Drag across several floors to fill them. With nothing selected, drag to look around and click any room for its details.</p><p>Waiting for lifts is what upsets people most. Keep homes and hotel rooms three cells away from cafés, shops and plants. City taxes take a bigger share of rent as your rating rises, and building costs climb with height. Tenants leave after two bad days.</p><p><b>Happiness</b> is one room’s score out of 100. Lift waits, noise, high prices, missing lunch and power shortages lower it; a winter garden raises it. <b>Approval</b> is the average across everyone in the tower. <b>Power</b> comes from the street at first; past that limit you need a power plant.</p><p>Keys: space pauses, 1 to 4 set speed, arrows pan, + and − zoom, M mutes, Ctrl+Z undoes, Esc cancels. On touch, use two fingers to pan and zoom while building.</p>
+ <h3>How it works</h3><p>Pick something to build, then click or drag. Drag across several floors to fill them. With nothing selected, drag to look around and click any room, lift or person for details.</p><p>Waiting for lifts is what upsets people most. Keep homes and hotel rooms three cells away from cafés, shops and plants. City taxes take a bigger share of rent as your rating rises, and building costs climb with height. Tenants leave after two bad days.</p><p><b>Happiness</b> is one room’s score out of 100. Lift waits, noise, high prices, missing lunch and power shortages lower it; a winter garden raises it. <b>Approval</b> is the average across everyone in the tower. <b>Power</b> comes from the street at first; past that limit you need a power plant.</p><p>The <b>Report</b> shows your profit, when lifts are slowest, and milestones that pay a bonus. Every few days someone will ask you to make a decision; the game pauses while you choose.</p><p>Keys: space pauses, 1 to 4 set speed, arrows pan, + and − zoom, M mutes, Ctrl+Z undoes, Esc cancels. On touch, use two fingers to pan and zoom while building.</p>
  <h3 style="margin-top:14px">Sound</h3>${[
    ['fx', 'Effects'],
    ['amb', 'City and weather'],
@@ -301,6 +341,86 @@ function menu(mode) {
   e.hidden = false;
   e.querySelector('button').focus();
 }
+/* one series per chart, so no legend; the line under the title reads out the bar you point at */
+function bars(id, title, vals, name, fmt, tick) {
+  const hi = Math.max(0, ...vals.map((v) => v ?? 0)),
+    lo = Math.min(0, ...vals.map((v) => v ?? 0)),
+    span = hi - lo || 1,
+    top = vals.indexOf(hi);
+  const say = (i) => `${name(i)}: ${fmt(vals[i])}`;
+  return `<h3>${title}</h3><p class="read" id="${id}">${hi > 0 ? 'Highest, ' + say(top) : ''}</p><div class="bars" data-for="${id}">${vals.map((v, i) => `<div tabindex="0" role="img" aria-label="${v === null ? name(i) + ': no trips' : say(i)}"><i class="${v < 0 ? 'neg' : ''}" style="height:${(Math.abs(v || 0) / span) * 100}%;bottom:${((v < 0 ? v - lo : -lo) / span) * 100}%"></i></div>`).join('')}</div><div class="ticks">${vals.map((_, i) => `<span>${tick(i)}</span>`).join('')}</div>`;
+}
+function report() {
+  menu('report');
+}
+function reportBody() {
+  const L = Object.entries(S.last),
+    d0 = dayN() - S.days.length + 1,
+    waits = S.wl.map(([m, n]) => (n ? m / n : null)),
+    any = waits.some((v) => v !== null),
+    lifts = [...items.values()].filter((r) => r.cars).sort((a, b) => b.waits - a.waits),
+    on = S.mods.filter((m) => S.T < m.until);
+  return `${
+    S.days.length
+      ? bars(
+          'r1',
+          'Profit per day, before building',
+          S.days.map((d) => d[0]),
+          (i) => 'Day ' + (d0 + i),
+          money,
+          (i) => (S.days.length < 8 || (S.days.length - 1 - i) % 3 === 0 ? d0 + i : ''),
+        )
+      : '<h3>Profit per day</h3><p>The first day’s accounts close at midnight.</p>'
+  }
+ ${
+   any
+     ? bars(
+         'r2',
+         'Average lift wait by hour, yesterday',
+         waits.slice(6, 24),
+         (i) => `${i + 6}:00`,
+         (v) => (v === null ? 'no trips' : v.toFixed(0) + ' min'),
+         (i) => (i % 3 ? '' : i + 6),
+       )
+     : '<h3>Average lift wait by hour</h3><p>Come back after a full day to see when your lifts struggle.</p>'
+ }
+ <h3>Lifts</h3><dl>${lifts.map((r) => `<dt>${D[r.t].n}, cell ${r.x + 1}, floors ${r.lo} to ${r.hi}</dt><dd>${r.cars.length} ${r.cars.length > 1 ? 'cars' : 'car'}, ${Math.round(r.waits)} min</dd>`).join('')}</dl>
+ ${L.length ? `<h3>Yesterday’s books</h3><dl>${L.map(([k, v]) => `<dt>${k}</dt><dd>${money(v)}</dd>`).join('')}</dl>` : ''}
+ ${on.length ? `<h3>In effect now</h3><dl>${on.map((m) => `<dt>${MODS[m.k]}</dt><dd>${m.m > 1 ? '+' : '−'}${Math.round(Math.abs(m.m - 1) * 100)}% to day ${Math.floor(m.until / 1440)}</dd>`).join('')}</dl>` : ''}
+ <h3>Milestones, ${S.done.length} of ${MILES.length}</h3><ul class="miles">${MILES.map((m) => {
+   const ok = S.done.includes(m.id),
+     [a, b] = m.v();
+   return `<li class="${ok ? 'ok' : ''}"><b>${ok ? '✓ ' : ''}${m.n}</b><span>${ok ? 'Paid' : money(m.r)}</span><small>${m.d}</small>${ok ? '' : `<div class="prog"><i style="width:${clamp((a / b) * 100, 0, 100)}%"></i></div>`}</li>`;
+ }).join('')}</ul>`;
+}
+for (const t of ['pointerover', 'focusin'])
+  $('dlg').addEventListener(t, (e) => {
+    const b = e.target.closest?.('.bars > div');
+    if (b) $(b.parentNode.dataset.for).textContent = b.getAttribute('aria-label');
+  });
+/* decisions pause the game until answered */
+let askSp = 1;
+function openAsk(q) {
+  askSp = speed || askSp;
+  speed = 0;
+  speeds();
+  const opt = ([l, d], k, cost) =>
+    `<button data-a="${k}"><b>${l}${cost > 0 ? ', ' + money(cost) : cost < 0 ? ', +' + money(-cost) : ''}</b><small>${d}</small></button>`;
+  $('ask').innerHTML = `<h2>${q.n}</h2><p>${q.d}</p>${opt(q.a, 1, S.cost)}${opt(q.b, 0, 0)}`;
+  $('ask').hidden = false;
+  $('ask').focus();
+  sound('door');
+}
+$('ask').onclick = (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  answer(b.dataset.a === '1');
+  if (S.ask) return;
+  $('ask').hidden = true;
+  speed = askSp;
+  speeds();
+  ui();
+};
 const shut = () => {
   if (!$('dlg').hidden) {
     $('dlg').hidden = true;
@@ -329,7 +449,7 @@ $('dlg').addEventListener('click', async (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   const k = b.dataset.k;
-  if (k === 'close') shut();
+  if (k === 'close') return shut();
   if (k === 'copy') {
     try {
       await navigator.clipboard.writeText($('code').value);
@@ -381,6 +501,8 @@ function bound() {
   cam.y = clamp(cam.y, -(HI + 3) * FH, -LO * FH);
 }
 function home() {
+  who = null;
+  $('ask').hidden = true;
   let t = 3;
   for (let f = HI; f > 0; f--)
     if (built[row(f)].some((v) => v)) {
@@ -449,6 +571,7 @@ cv.onpointermove = (e) => {
   if (drag && !drag.build) {
     drag.m = Math.max(drag.m, Math.hypot(e.clientX - drag.x, e.clientY - drag.y));
     if (drag.m > 4) {
+      follow = false;
       cam.x = drag.cx - (e.clientX - drag.x) / cam.z;
       cam.y = drag.cy - (e.clientY - drag.y) / cam.z;
       bound();
@@ -481,7 +604,13 @@ cv.onpointerup = (e) => {
     ghost = null;
   } else if (!drag.build && drag.m <= 4 && e.button === 0) {
     const r = items.get(O(c.f, c.cx));
-    sel = r && r.id !== sel && r.t !== 'stairs' ? r.id : 0;
+    const b = cv.getBoundingClientRect();
+    who = personAt(
+      (e.clientX - b.left - vw / 2) / cam.z + cam.x,
+      (e.clientY - b.top - vh / 2) / cam.z + cam.y,
+    );
+    follow = !!who;
+    sel = !who && r && r.id !== sel && r.t !== 'stairs' ? r.id : 0;
     ui();
   }
   drag = null;
@@ -514,11 +643,12 @@ addEventListener('keydown', (e) => {
     else if (tool) setTool(null);
     else {
       sel = 0;
+      who = null;
       ui();
     }
     return;
   }
-  if (/TEXTAREA/.test(e.target.tagName) || !$('dlg').hidden) return;
+  if (/TEXTAREA/.test(e.target.tagName) || !$('dlg').hidden || !$('ask').hidden) return;
   const k = e.key;
   if ((e.ctrlKey || e.metaKey) && k === 'z') {
     e.preventDefault();
@@ -559,6 +689,17 @@ function loop(t) {
       const s = Math.min(0.6, m);
       step(s);
       m -= s;
+    }
+  }
+  if (who) {
+    if (who.dead) {
+      who.gone = (who.gone || 0) + dt;
+      if (who.gone > 3) who = null;
+    } else if (follow && !drag) {
+      const p = spot(who);
+      cam.x += (p.x * CW - cam.x) * 0.08;
+      cam.y += (-p.y * FH - 18 - cam.y) * 0.08;
+      bound();
     }
   }
   draw();
@@ -618,6 +759,7 @@ window.storeys = {
   },
   setCars,
   book,
+  answer,
   cam,
   set speed(v) {
     speed = v;

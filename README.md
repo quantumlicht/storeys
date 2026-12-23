@@ -20,6 +20,7 @@ Open `index.html` in a browser. There is no build step and there are no dependen
 ## Code
 
 - `src/sim.js`: room catalogue (`D`), state, routing, people, lifts, schedules, economy, building rules, saves
+- `src/city.js`: decisions, timed effects, milestones, and the people you can click
 - `src/render.js`: canvas drawing
 - `src/audio.js`: synthesised effects and ambience, no audio files
 - `src/ui.js`: interface, input, main loop

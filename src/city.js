@@ -1,0 +1,310 @@
+'use strict';
+/* Things that happen to the tower: timed effects, decisions, milestones, and the people you can click on. */
+
+/* ---------- timed effects: S.mods = [{ k, m, until, n }] multiply visitors, rent, lift speed or power use ---------- */
+const MODS = { vis: 'Visitors', rent: 'Office rent', speed: 'Lift speed', power: 'Power use' };
+const mod = (k) => S.mods.reduce((a, m) => (m.k === k && S.T < m.until ? a * m.m : a), 1);
+const lasting = (k, m, days) => S.mods.push({ k, m, until: (dayN() + 1 + days) * 1440 });
+const cheer = (n, test = () => true) => {
+  for (const r of homes()) if (r.n && test(r)) r.mood = clamp(r.mood + n, 0, 100);
+};
+const cars = () => [...items.values()].reduce((a, r) => a + (r.cars?.length || 0), 0);
+function breakdown(mins) {
+  const l = list('lift').filter((r) => r.cars.length);
+  if (l.length) pick(l).cars[0].off = mins;
+}
+
+/* ---------- decisions. Each option says what it does; run(cost) applies it ---------- */
+const ASKS = [
+  {
+    id: 'busker',
+    n: 'A busker at the front door',
+    d: 'She plays the accordion, loudly and rather well.',
+    a: [
+      'Let her play',
+      'Visitors up 20% for three days. Residents lose 6 happiness.',
+      () => 0,
+      () => (lasting('vis', 1.2, 3), cheer(-6, (r) => r.t === 'apt')),
+    ],
+    b: ['Move her on', 'Nothing changes.'],
+  },
+  {
+    id: 'party',
+    n: 'Tenants want a party',
+    d: 'Paper lanterns, a borrowed grill and one very long table.',
+    a: ['Pay for it', 'Everyone gains 6 happiness.', () => 3000 + pop() * 60, () => cheer(6)],
+    b: ['Not this year', 'Everyone loses 2 happiness.', () => 0, () => cheer(-2)],
+  },
+  {
+    id: 'market',
+    n: 'A market in your lobby',
+    d: 'Local stallholders want to set up at street level for two days.',
+    a: [
+      'Host it',
+      'Visitors up 50% for two days. Tenants lose 5 happiness to the bustle.',
+      () => 0,
+      () => (lasting('vis', 1.5, 2), cheer(-5)),
+    ],
+    b: ['Not this time', 'Nothing changes.'],
+  },
+  {
+    id: 'service',
+    n: 'Lift service is due',
+    d: 'The engineer can tune every car tonight.',
+    when: () => cars() > 2,
+    a: [
+      'Book the service',
+      'All lifts run 20% faster for a week.',
+      () => cars() * 6000,
+      () => lasting('speed', 1.2, 7),
+    ],
+    b: [
+      'Put it off',
+      'Even odds that a car breaks down today.',
+      () => 0,
+      () => R() < 0.5 && (breakdown(420), toast('A lift car has broken down. It will be back this evening.')),
+    ],
+  },
+  {
+    id: 'rent',
+    n: 'Office tenants want a discount',
+    d: 'Several firms say the rent is steep and are looking elsewhere.',
+    when: () => list('office').filter((r) => r.n).length > 7,
+    a: [
+      'Agree',
+      'Office rent down 15% for five days. Office staff gain 12 happiness.',
+      () => 0,
+      () => (lasting('rent', 0.85, 5), cheer(12, (r) => r.t === 'office')),
+    ],
+    b: ['Refuse', 'Office staff lose 8 happiness.', () => 0, () => cheer(-8, (r) => r.t === 'office')],
+  },
+  {
+    id: 'mast',
+    n: 'A radio mast on the roof',
+    d: 'A station will pay for a temporary mast. Installing it is noisy work.',
+    when: () => S.star > 1,
+    a: [
+      'Take the money',
+      'You are paid at once. Everyone loses 7 happiness.',
+      () => -45000 * S.star,
+      () => cheer(-7),
+    ],
+    b: ['Decline', 'Nothing changes.'],
+  },
+  {
+    id: 'paint',
+    n: 'The corridors look tired',
+    d: 'A decorating crew has a free week.',
+    when: () => appr() < 88,
+    a: ['Redecorate', 'Everyone gains 9 happiness.', () => pop() * 160, () => cheer(9)],
+    b: ['Leave it', 'Nothing changes.'],
+  },
+  {
+    id: 'saving',
+    n: 'An energy-saving refit',
+    d: 'New lighting would cut the tower’s power use for a while.',
+    when: () => pw.use > pw.cap * 0.65,
+    a: ['Fit it', 'Power use down 20% for two weeks.', () => 25000 * S.star, () => lasting('power', 0.8, 14)],
+    b: ['Skip it', 'Nothing changes.'],
+  },
+  {
+    id: 'critic',
+    n: 'A food critic is in town',
+    d: 'She only writes about places she is invited to.',
+    when: () => list('rest').length > 0,
+    a: [
+      'Invite her',
+      'A good review brings 60% more visitors for four days. A bad one costs you 25% for three. The happier your restaurants, the better the odds.',
+      () => 0,
+      () => {
+        const l = list('rest'),
+          good = R() * 100 < l.reduce((a, r) => a + eff(r), 0) / l.length;
+        lasting('vis', good ? 1.6 : 0.75, good ? 4 : 3);
+        toast(
+          good
+            ? 'A glowing review. Expect crowds from tomorrow.'
+            : 'A poor review. Visitors will be fewer for three days.',
+          5000,
+        );
+      },
+    ],
+    b: ['Keep quiet', 'Nothing changes.'],
+  },
+];
+function maybeAsk() {
+  if (S.ask || dayN() < S.nextAsk || pop() < 40) return;
+  const l = ASKS.filter((q) => q.id !== S.asked && (!q.when || q.when()) && q.a[2]() <= Math.max(0, S.cash));
+  if (!l.length) return;
+  const q = pick(l);
+  S.ask = q.id;
+  S.asked = q.id;
+  S.cost = Math.round(q.a[2]() / 100) * 100; // the price is fixed when the offer is made
+  openAsk(q);
+}
+function answer(yes) {
+  const q = ASKS.find((q) => q.id === S.ask);
+  if (!q) return;
+  if (yes && S.cost > S.cash) return toast('You cannot afford that yet.');
+  if (yes && S.cost) book('One-offs', -S.cost);
+  (yes ? q.a : q.b)[3]?.();
+  S.ask = null;
+  S.nextAsk = dayN() + 4 + ((R() * 4) | 0);
+  power();
+}
+
+/* ---------- milestones: v() gives [progress, goal] ---------- */
+const topFloor = () => [...items.values()].reduce((a, r) => (D[r.t].shaft ? a : Math.max(a, r.f)), 0);
+const avgWait = () => {
+  const n = S.wl.reduce((a, h) => a + h[1], 0);
+  return n ? S.wl.reduce((a, h) => a + h[0], 0) / n : 0;
+};
+const MILES = [
+  { id: 'ten', n: 'Business address', d: 'Own 10 offices.', r: 30000, v: () => [list('office').length, 10] },
+  { id: 'lunch', n: 'Lunch rush', d: 'Serve 150 customers in one day.', r: 40000, v: () => [S.served, 150] },
+  {
+    id: 'calm',
+    n: 'No queues',
+    d: 'With 200 people, keep yesterday’s average lift wait under 8 minutes.',
+    r: 60000,
+    v: () => [pop() >= 200 && avgWait() > 0 && avgWait() < 8 ? 1 : 0, 1],
+  },
+  {
+    id: 'deep',
+    n: 'Three floors down',
+    d: 'Dig to basement 3.',
+    r: 75000,
+    v: () => [Math.max(0, ...[1, 2, 3].filter((f) => built[row(-f)].some((v) => v))), 3],
+  },
+  { id: 'tall', n: 'Above the skyline', d: 'Open a room on floor 15.', r: 100000, v: () => [topFloor(), 15] },
+  { id: 'nights', n: 'Full house', d: 'Host 20 hotel stays in one day.', r: 100000, v: () => [S.nights, 20] },
+  {
+    id: 'loved',
+    n: 'Well loved',
+    d: 'Reach 85% approval with 400 people.',
+    r: 200000,
+    v: () => [pop() >= 400 ? appr() : 0, 85],
+  },
+  {
+    id: 'every',
+    n: 'One of everything',
+    d: 'Have every kind of room at once.',
+    r: 250000,
+    v: () => {
+      const k = Object.keys(D).filter((t) => D[t].w);
+      return [k.filter((t) => list(t).length).length, k.length];
+    },
+  },
+  { id: 'high', n: 'Thirty floors up', d: 'Open a room on floor 30.', r: 400000, v: () => [topFloor(), 30] },
+  {
+    id: 'mill',
+    n: 'Seven figures',
+    d: 'Earn $1,000,000 profit in one day.',
+    r: 500000,
+    v: () => [Math.max(0, S.days.at(-1)?.[0] || 0), 1e6],
+  },
+  { id: 'city', n: 'A city in a tower', d: 'Reach 2,000 people.', r: 1000000, v: () => [pop(), 2000] },
+  { id: 'peak', n: 'Top of the sky', d: 'Open a room on floor 40.', r: 1500000, v: () => [topFloor(), 40] },
+];
+function milestones() {
+  const got = MILES.filter((m) => {
+    if (S.done.includes(m.id)) return false;
+    const [a, b] = m.v();
+    return a >= b;
+  });
+  if (!got.length) return;
+  let sum = 0;
+  for (const m of got) {
+    S.done.push(m.id);
+    sum += m.r;
+  }
+  book('One-offs', sum);
+  sound('till', 0, 0.8);
+  toast(`Milestone: ${got.map((m) => m.n).join(', ')}. ${money(sum)} from the city.`, 6000);
+}
+/* the unfinished one you are closest to */
+function nextMile() {
+  let best = null,
+    k = -1;
+  for (const m of MILES) {
+    if (S.done.includes(m.id)) continue;
+    const [a, b] = m.v();
+    if (a / b > k) {
+      k = a / b;
+      best = { m, a, b };
+    }
+  }
+  return best;
+}
+
+/* ---------- people ---------- */
+const NAMES =
+  'Amélie,Mathis,Priya,Olivier,Noor,Tomasz,Camille,Kwame,Léa,Hiro,Marisol,Étienne,Fatou,Lukas,Mei,Rosalie,Omar,Ingrid,Théo,Anjali,Félix,Zainab,Mateo,Simone,Yusuf,Clémence,Dmitri,Alma,Jonas,Nadia'.split(
+    ',',
+  );
+let who = null,
+  follow = false;
+const spot = (a) => ({ x: a.x, y: a.st === 'ride' && a.car ? a.car.y : a.st === 'stair' ? a.y : a.f });
+function personAt(wxx, wyy) {
+  let best = null,
+    low = 9;
+  for (const a of agents) {
+    const p = spot(a),
+      d = Math.hypot(p.x * CW - wxx, (-p.y * FH - 11 - wyy) * 0.7);
+    if (a.st !== 'ride' && d < low) {
+      low = d;
+      best = a;
+    }
+  }
+  return best;
+}
+const place = (f) => (f === 0 ? 'street level' : f < 0 ? 'basement ' + -f : 'floor ' + f);
+function about(a) {
+  a.nm ||= pick(NAMES);
+  const to = a.tx < 0 || a.tx >= W ? null : items.get(O(a.tf, Math.floor(a.tx))),
+    r = a.rate,
+    role =
+      !r && a.col === '#ffffff'
+        ? 'Cleaner'
+        : r?.t === 'office'
+          ? `Works on ${place(r.f)}`
+          : r?.t === 'apt'
+            ? `Lives on ${place(r.f)}`
+            : r?.t === 'hotel'
+              ? `Hotel guest, ${place(r.f)}`
+              : 'Visitor',
+    goal = to ? `${D[to.t].n}, ${place(to.f)}` : 'Home, across town',
+    now = {
+      walk: 'Walking',
+      wait: `Waiting for a lift, ${Math.round(a.w0)} min`,
+      ride: 'In the lift',
+      stair: 'On the stairs',
+    }[a.st];
+  let say;
+  if (a.st === 'wait')
+    say =
+      a.w0 > 70
+        ? 'I could have walked home by now.'
+        : a.w0 > 35
+          ? 'Is this lift even working?'
+          : a.w0 > 12
+            ? 'Any minute now.'
+            : 'Good, no queue.';
+  else if (a.st === 'ride') say = a.car && a.car.load.length > 9 ? 'Mind your elbows.' : 'Going nicely.';
+  else if (a.st === 'stair') say = 'Good for the legs.';
+  else if (a.wait > 45) say = `I lost ${Math.round(a.wait)} minutes to those lifts.`;
+  else
+    say =
+      {
+        cafe: 'I need a coffee.',
+        rest: 'I could eat a horse.',
+        shop: 'Just looking. Probably.',
+        cinema: 'I hope I get an aisle seat.',
+        obs: 'They say you can see the river from up there.',
+        office: 'Plenty on my desk today.',
+        apt: 'Shoes off, kettle on.',
+        hotel: role === 'Cleaner' ? 'One more room to turn over.' : 'I hope the bed is soft.',
+        laundry: 'Back for fresh sheets.',
+        metro: 'I should make the next train.',
+      }[to?.t] || 'That is me done for the day.';
+  return { name: a.nm, role, goal, now, lost: Math.round(a.wait), say };
+}

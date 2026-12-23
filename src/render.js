@@ -738,6 +738,13 @@ function draw() {
     g.globalAlpha = 1;
     return p.t < 2;
   });
+  if (who && !who.dead) {
+    const p = spot(who),
+      X = p.x * CW,
+      y = -p.y * FH - 24 - Math.sin(frame * 0.1) * 1.5;
+    tri(g, '#0d3a3b', X - 6, y - 8, X + 6, y - 8, X, y + 2);
+    tri(g, '#fff', X - 4.2, y - 7, X + 4.2, y - 7, X, y);
+  }
   const sr = items.get(sel);
   if (sr) {
     g.strokeStyle = '#fff';

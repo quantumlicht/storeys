@@ -254,8 +254,31 @@ function book(k, v) {
   S.led[k] = (S.led[k] || 0) + v;
 }
 
+const hours = () => Array.from({ length: 24 }, () => [0, 0]); // lift wait by hour: [minutes, boardings]
+const logWait = (m) => {
+  const w = S.w[Math.floor(hour())];
+  w[0] += m;
+  w[1]++;
+};
 function blank() {
-  S = { T: 6 * 60 + 30, cash: 420000, star: 1, led: {}, last: {}, hist: [], won: 0 };
+  S = {
+    T: 6 * 60 + 30,
+    cash: 420000,
+    star: 1,
+    led: {},
+    last: {},
+    hist: [],
+    won: 0,
+    mods: [],
+    done: [],
+    days: [],
+    w: hours(),
+    wl: hours(),
+    served: 0,
+    nights: 0,
+    nextAsk: 2,
+    ask: null,
+  };
   built = [];
   occ = [];
   for (let i = LO; i <= HI; i++) {
@@ -500,6 +523,7 @@ function stepAgent(a, dt) {
     const p = a.path[a.i];
     if (!items.has(p.r.id) || !stops(p.r, a.f)) return reroute(a);
     if (a.w0 > 150) {
+      logWait(a.w0);
       const q = p.r.q[a.f],
         l = p.to > p.from ? q.u : q.d;
       l.splice(l.indexOf(a), 1);
@@ -565,15 +589,15 @@ function stepCar(r, c, dt) {
   if (t === null) {
     const i = r.cars.indexOf(c),
       h =
-        i % 2 === 0
+        r.idle === 1 || (i % 2 === 0 && r.idle !== 2)
           ? clamp(0, r.lo, r.hi)
           : Math.round(r.lo + ((r.hi - r.lo) * (i + 1)) / (r.cars.length + 1)),
       d = h - c.y;
-    if (Math.abs(d) > 0.02) c.y += Math.sign(d) * Math.min(Math.abs(d), D[r.t].v * dt);
+    if (Math.abs(d) > 0.02) c.y += Math.sign(d) * Math.min(Math.abs(d), D[r.t].v * mod('speed') * dt);
     return;
   }
   const d = t - c.y,
-    s = D[r.t].v * dt;
+    s = D[r.t].v * mod('speed') * dt;
   if (Math.abs(d) > s) {
     c.y += Math.sign(d) * s;
     return;
@@ -603,6 +627,7 @@ function stepCar(r, c, dt) {
       a.car = c;
       c.load.push(a);
       r.waits = r.waits * 0.96 + a.w0 * 0.04;
+      logWait(a.w0);
       n++;
     }
   }
@@ -633,6 +658,7 @@ const fromStreet = (r, done) => {
 function visit(r, v, ok) {
   /* arrives at venue v, spends, then ok() */ if (live(v) && isOpen(v) && v.in < D[v.t].seat) {
     v.in++;
+    S.served++;
     book('Shops, food and leisure', D[v.t].fee * [0.8, 1, 1.3][v.price]);
     v.today = (v.today || 0) + 1;
     at(S.T + rnd(28, 60), () => {
@@ -724,6 +750,7 @@ function sched(r, z) {
         enter(r);
         if (R() < 0.55) add(rnd(19.5, 21.5), () => errand(r, true));
       }
+      S.nights++;
       book('Hotel nights', d.fee * [0.8, 1, 1.35][r.price]);
     });
   }
@@ -736,6 +763,7 @@ function sched(r, z) {
           (we ? 1.3 : 1) *
           (dayWx === 'clear' ? 1 : 0.75) *
           [1.25, 1, 0.68][r.price] *
+          mod('vis') *
           (0.5 + eff(r) / 150)) /
           (1 + 0.1 * (same - 1)),
       );
@@ -785,6 +813,7 @@ function newDay() {
     r.today = 0;
     sched(r, z);
   }
+  S.served = S.nights = 0;
 }
 function midnight() {
   let up = 0,
@@ -794,7 +823,7 @@ function midnight() {
     if (d.shaft) up += r.cars.length * (r.t === 'lift' ? 1500 : 4000);
     else up += d.up || 0;
     if (d.rent && r.n) {
-      rent += d.rent * [0.8, 1, 1.25][r.price];
+      rent += d.rent * [0.8, 1, 1.25][r.price] * (r.t === 'office' ? mod('rent') : 1);
       if (eff(r) < 30) {
         if (++r.bad > 1) {
           r.n = 0;
@@ -812,6 +841,15 @@ function midnight() {
   S.last = S.led;
   S.hist.push(Object.values(S.led).reduce((a, b) => a + b, 0));
   if (S.hist.length > 30) S.hist.shift();
+  S.days.push([
+    Math.round(Object.entries(S.led).reduce((a, [k, v]) => (k === 'Building' ? a : a + v), 0)),
+    pop(),
+    appr(),
+  ]);
+  if (S.days.length > 14) S.days.shift();
+  S.wl = S.w;
+  S.w = hours();
+  S.mods = S.mods.filter((m) => S.T < m.until);
   S.led = {};
   save();
 }
@@ -837,6 +875,8 @@ function hourly() {
           }
       }
   rate();
+  milestones();
+  if (h === 10) maybeAsk();
 }
 function clean() {
   for (const l of list('laundry')) {
@@ -881,7 +921,7 @@ const power = () => {
       u += D[r.t].p || 0;
       c += D[r.t].gives || 0;
     }
-    return (pw = { use: u, cap: c });
+    return (pw = { use: Math.round(u * mod('power')), cap: c });
   },
   noPower = () => pw.use > pw.cap;
 function noise(r) {
@@ -1248,6 +1288,14 @@ function dump() {
       led: S.led,
       hist: S.hist,
       won: S.won,
+      mods: S.mods,
+      done: S.done,
+      days: S.days,
+      w: S.w.map((h) => h.map(Math.round)),
+      wl: S.wl.map((h) => h.map(Math.round)),
+      sv: S.served,
+      ni: S.nights,
+      na: S.nextAsk,
     },
     g: built.map((a) => [...a].join('')),
     i: [...items.values()].map((r) => ({
@@ -1261,6 +1309,7 @@ function dump() {
       lo: r.lo,
       hi: r.hi,
       c: r.cars?.length,
+      q: r.idle,
     })),
   };
 }
@@ -1293,6 +1342,20 @@ function load(o) {
   S.last = ledg(o.S.last);
   S.led = ledg(o.S.led);
   S.hist = (o.S.hist || []).filter(Number.isFinite).slice(-30);
+  const arr = (v) => (Array.isArray(v) ? v : []);
+  S.mods = arr(o.S.mods)
+    .slice(0, 12)
+    .filter((m) => m && Object.hasOwn(MODS, m.k))
+    .map((m) => ({ k: m.k, m: num(m.m, 0.3, 3, 1), until: num(m.until, 0, 1e8, 0) }));
+  S.done = MILES.map((m) => m.id).filter((i) => arr(o.S.done).includes(i));
+  S.days = arr(o.S.days)
+    .slice(-14)
+    .map((d) => [num(d?.[0], -1e9, 1e9, 0), num(d?.[1], 0, 1e5, 0), num(d?.[2], 0, 100, 0)]);
+  for (const k of ['w', 'wl'])
+    S[k] = hours().map((h, i) => h.map((_, j) => num(arr(o.S[k])[i]?.[j], 0, 1e7, 0)));
+  S.served = num(o.S.sv, 0, 1e6, 0);
+  S.nights = num(o.S.ni, 0, 1e6, 0);
+  S.nextAsk = num(o.S.na, 0, 1e6, dayN() + 1);
   o.g.slice(0, HI - LO + 1).forEach((s, i) => {
     for (let x = 0; x < W; x++) built[i][x] = num(s[x], 0, 2, 0);
   });
@@ -1313,6 +1376,7 @@ function load(o) {
       e.lo = Math.round(num(r.lo, LO, HI, 0));
       e.hi = Math.round(num(r.hi, e.lo, HI, e.lo + 1));
       e.nc = Math.round(num(r.c, 1, 8, 1));
+      e.idle = Math.round(num(r.q, 0, 2, 0));
     }
     let bad = false;
     for (let g = e.lo ?? f; g <= (e.hi ?? f); g++) if (!free(g, x, d.w)) bad = true;
