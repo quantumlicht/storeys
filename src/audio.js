@@ -200,7 +200,7 @@ const FX = {
   /* carpentry: uneven hammer blows, the nail ringing higher as it goes in, then the piece settles */
   build(o, t) {
     for (let i = 0; i < 4; i++) {
-      const u = t + i * 0.135 + rnd(-0.012, 0.012),
+      const u = t + i * 0.135 + rnd(0, 0.024),
         g = 0.42 + i * 0.07;
       knock(o, u, g, rnd(0.94, 1.06));
       hit(
