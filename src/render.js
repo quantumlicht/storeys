@@ -2,7 +2,9 @@
 /* Canvas drawing. Reads the state in sim.js and never changes the economy. */
 
 const cv = $('cv'),
-  g = cv.getContext('2d');
+  front = cv.getContext('2d', { alpha: false }),
+  back = document.createElement('canvas').getContext('2d', { alpha: false }); // the cached still scene
+let g = front; // whichever canvas is being drawn on
 let vw = 0,
   vh = 0,
   dpr = 1;
@@ -189,20 +191,6 @@ function room(c, t, v, w) {
     box(c, 45, 18, 11, 5, '#fff', 2);
     box(c, 4, 7, 30, 2, '#6b8f96');
     for (let i = 0; i < 4; i++) box(c, 6 + i * 7, 4, 5, 3, '#fff', 1);
-  } else if (t === 'plant') {
-    wall('#5d6b78', '#46525e');
-    for (const x of [6, 50]) {
-      box(c, x, 9, 32, 20, '#e0862a', 3);
-      box(c, x, 20, 32, 9, '#bb6a1b', 3);
-      box(c, x + 3, 29, 5, 4, '#333');
-      box(c, x + 24, 29, 5, 4, '#333');
-      dot(c, x + 9, 17, 5, '#333');
-      dot(c, x + 9, 17, 3.6, '#f4f1ea');
-      box(c, x + 19, 13, 9, 1.6, '#333');
-      box(c, x + 19, 16, 9, 1.6, '#333');
-      box(c, x + 26, 0, 4, 10, '#98a6b2');
-    }
-    box(c, 0, 3, X, 3, '#98a6b2');
   } else if (t === 'garden') {
     box(c, 0, 0, X, F, '#cdeee6');
     for (let x = 0; x <= X; x += 16) {
@@ -353,27 +341,40 @@ function trolley(a, x, y) {
   box(g, x + 0.8, y - 6, 2.6, 3.4, '#d6a261');
   box(g, x - 2.4, y - 10, 3.6, 3, '#d6a261');
 }
+/* each look and pose is drawn once, then stamped */
+let stamps = new Map(),
+  stampZ = 0;
 function person(a, x, y) {
   if (a.sz > 1) trolley(a, x + (a.face || 1) * 6.5, y);
-  const c = g,
-    w = a.st === 'walk' || a.st === 'stair',
-    b = w ? Math.sin(frame * 0.35 + a.ph) : 0,
-    mad = a.st === 'wait' && a.w0 > 35;
-  box(c, x - 1.7, y - 4.5, 1.4, 4.5 + (b > 0 ? -1 : 0), '#27343d');
-  box(c, x + 0.3, y - 4.5, 1.4, 4.5 + (b > 0 ? 0 : -1), '#27343d');
-  box(c, x - 2.4, y - 10.2, 4.8, 6.4, a.col, 1.6);
-  dot(c, x, y - 12.3, 2.1, mad ? '#f2553d' : a.sk);
-  if (mad && a.w0 > 70) {
-    dot(c, x + 3.5, y - 17, 2.6, '#fff');
-    box(c, x + 3, y - 18.8, 1, 2.3, '#e4372a');
-    box(c, x + 3, y - 16, 1, 0.9, '#e4372a');
+  const step = a.st === 'walk' || a.st === 'stair' ? (Math.sin(frame * 0.35 + a.ph) > 0 ? 1 : 2) : 0,
+    mad = a.st === 'wait' && a.w0 > 35 ? (a.w0 > 70 ? 2 : 1) : 0,
+    k = a.col + a.sk + step + mad;
+  let s = stamps.get(k);
+  if (!s) {
+    s = document.createElement('canvas');
+    s.width = 14 * stampZ;
+    s.height = 20 * stampZ;
+    const c = s.getContext('2d');
+    c.scale(stampZ, stampZ);
+    c.translate(6, 20);
+    box(c, -1.7, -4.5, 1.4, step === 1 ? 3.5 : 4.5, '#27343d');
+    box(c, 0.3, -4.5, 1.4, step === 2 ? 3.5 : 4.5, '#27343d');
+    box(c, -2.4, -10.2, 4.8, 6.4, a.col, 1.6);
+    dot(c, 0, -12.3, 2.1, mad ? '#f2553d' : a.sk);
+    if (mad > 1) {
+      dot(c, 3.5, -17, 2.6, '#fff');
+      box(c, 3, -18.8, 1, 2.3, '#e4372a');
+      box(c, 3, -16, 1, 0.9, '#e4372a');
+    }
+    stamps.set(k, s);
   }
+  g.drawImage(s, x - 6, y - 20, 14, 20);
 }
-function draw() {
+/* everything that rarely changes: sky, city, street, floors, rooms and shafts */
+function still() {
   const h = hour(),
     n = dark(h),
     [s0, s1] = sky(h);
-  frame++;
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   const gy = wy(0);
   let gr = g.createLinearGradient(0, Math.min(0, gy - 900), 0, Math.max(gy, 60));
@@ -403,7 +404,7 @@ function draw() {
     dot(g, x + 6, y + 6, 3, '#d9d5bd');
   }
   for (let i = 0; i < 5; i++) {
-    const x = ((i * 310 + S.T * 0.25 * (1 + i * 0.2)) % (vw + 300)) - 150,
+    const x = ((i * 310 + S.T * 0.06 * (1 + i * 0.2)) % (vw + 300)) - 150,
       y = 50 + ((i * 47) % 190);
     g.globalAlpha = S.wx === 'clear' ? 0.55 - n * 0.35 : 0.85 - n * 0.4;
     for (const [a, b, r] of [
@@ -435,7 +436,9 @@ function draw() {
               lit.push(X + (5 + i * 9) * z, Y + (7 + j * 14) * z, 4 * z);
     }
     g.fillStyle = `rgba(255,220,150,${(n - 0.3) * (l ? 0.7 : 0.4)})`;
-    for (let i = 0; i < lit.length; i += 3) g.fillRect(lit[i], lit[i + 1], lit[i + 2], lit[i + 2] * 1.4);
+    g.beginPath();
+    for (let i = 0; i < lit.length; i += 3) g.rect(lit[i], lit[i + 1], lit[i + 2], lit[i + 2] * 1.4);
+    g.fill();
   }
   g.save();
   g.translate(vw / 2, vh / 2);
@@ -462,10 +465,17 @@ function draw() {
     box(g, L, 0, Rr - L, Bt + 10, '#70493a');
     box(g, L, 0, Rr - L, 7, snow ? '#f1f7f6' : '#8b979c');
     box(g, L, 7, Rr - L, 3, '#5a3a2e');
-    for (let i = 0; i < 60; i++) {
-      const x = ((i * 197) % 1600) - 440,
-        y = 22 + ((i * 71) % 160);
-      dot(g, x, y, 2 + (i % 4), i % 3 ? '#5a3a2e' : '#87604d');
+    for (const pale of [0, 1]) {
+      g.fillStyle = pale ? '#87604d' : '#5a3a2e';
+      g.beginPath();
+      for (let i = 0; i < 60; i++) {
+        if ((i % 3 === 0) !== !!pale) continue;
+        const x = ((i * 197) % 1600) - 440,
+          y = 22 + ((i * 71) % 160);
+        g.moveTo(x, y);
+        g.arc(x, y, 2 + (i % 4), 0, 7);
+      }
+      g.fill();
     }
   }
   g.strokeStyle = '#fff8';
@@ -497,51 +507,75 @@ function draw() {
     g.fillText('Edge of', X, -34);
     g.fillText('your lot', X, -27);
   }
-  /* bare floors and lobby */
+  /* bare floors and lobby, drawn as unbroken strips */
+  const strips = (test, paint) => {
+    for (let x = 0, a = -1; x <= W; x++) {
+      const on = x < W && test(x);
+      if (on && a < 0) a = x;
+      if (!on && a >= 0) {
+        paint(a * CW, (x - a) * CW);
+        a = -1;
+      }
+    }
+  };
   for (let f = LO; f <= HI; f++) {
     const y = FY(f);
     if (y > Bt || y + FH < T - 30) continue;
+    strips(
+      (x) => B(f, x) === 2 && !O(f, x),
+      (X, w) => {
+        box(g, X, y, w, FH, '#f3ead7');
+        box(g, X, y + 22, w, 11, '#dcc7a2');
+        box(g, X, y, w, 3, '#1f8a8c');
+      },
+    );
+    strips(
+      (x) => B(f, x) === 1 && !O(f, x),
+      (X, w) => {
+        box(g, X, y, w, FH, f < 0 ? '#7d8a90' : '#c4d2d0');
+        box(g, X, y + 25, w, 8, f < 0 ? '#6b777d' : '#adbfbc');
+      },
+    );
     for (let x = 0; x < W; x++) {
-      const b = B(f, x);
-      if (!b) continue;
-      const X = x * CW;
-      if (!O(f, x)) {
-        if (b === 2) {
-          box(g, X, y, CW + 0.3, FH, '#f3ead7');
-          box(g, X, y + 22, CW + 0.3, 11, '#dcc7a2');
-          box(g, X, y, CW + 0.3, 3, '#1f8a8c');
-          if (x % 5 === 2) {
-            box(g, X + 3, y + 3, 5, 30, '#fffaf0');
-            box(g, X + 7, y + 3, 1.4, 30, '#cbb58d');
-          }
-          if (x % 10 === 5) plantD(g, X + 6, y + 33);
-          if (x % 10 === 0) {
-            g.save();
-            g.translate(X + 6, y);
-            lampD(g, 0);
-            g.restore();
-          }
-        } else {
-          box(g, X, y, CW + 0.3, FH, f < 0 ? '#7d8a90' : '#c4d2d0');
-          box(g, X, y + 25, CW + 0.3, 8, f < 0 ? '#6b777d' : '#adbfbc');
-          if (x % 6 === 3) box(g, X + 4, y, 2.4, 33, f < 0 ? '#97a4aa' : '#dbe5e2');
-        }
+      const b = B(f, x),
+        X = x * CW;
+      if (!b || O(f, x)) continue;
+      if (b === 1) {
+        if (x % 6 === 3) box(g, X + 4, y, 2.4, 33, f < 0 ? '#97a4aa' : '#dbe5e2');
+        continue;
       }
-      box(g, X, y + 33, CW + 0.3, 3, '#3d4a52');
-      box(g, X, y + 33, CW + 0.3, 1, '#6d7d86');
-      if (f >= 0 && !B(f + 1, x)) {
-        const o = items.get(O(f, x));
-        if (!(o && o.t === 'obs')) {
-          box(g, X - 0.2, y - 3, CW + 0.6, 3.4, snow ? '#fff' : '#e9efe9');
-          box(g, X - 0.2, y - 0.4, CW + 0.6, 1.2, '#0003');
-        }
+      if (x % 5 === 2) {
+        box(g, X + 3, y + 3, 5, 30, '#fffaf0');
+        box(g, X + 7, y + 3, 1.4, 30, '#cbb58d');
       }
-      if (!B(f, x - 1) && f >= 0) box(g, X - 3, y - 1, 3.6, FH + 1, '#e9efe9');
-      if (!B(f, x + 1) && f >= 0) box(g, X + CW - 0.6, y - 1, 3.6, FH + 1, '#c2cdc8');
+      if (x % 10 === 5) plantD(g, X + 6, y + 33);
+      if (x % 10 === 0) {
+        g.save();
+        g.translate(X + 6, y);
+        lampD(g, 0);
+        g.restore();
+      }
     }
+    strips(
+      (x) => B(f, x),
+      (X, w) => {
+        box(g, X, y + 33, w, 3, '#3d4a52');
+        box(g, X, y + 33, w, 1, '#6d7d86');
+        if (f < 0) return;
+        box(g, X - 3, y - 1, 3.6, FH + 1, '#e9efe9');
+        box(g, X + w - 0.6, y - 1, 3.6, FH + 1, '#c2cdc8');
+      },
+    );
+    if (f >= 0)
+      strips(
+        (x) => B(f, x) && !B(f + 1, x) && items.get(O(f, x))?.t !== 'obs',
+        (X, w) => {
+          box(g, X - 0.2, y - 3, w + 0.4, 3.4, snow ? '#fff' : '#e9efe9');
+          box(g, X - 0.2, y - 0.4, w + 0.4, 1.2, '#0003');
+        },
+      );
   }
   /* rooms */
-  const hv = [];
   for (const r of items.values()) {
     if (D[r.t].shaft) continue;
     const y = FY(r.f),
@@ -585,23 +619,6 @@ function draw() {
       box(g, X + 13, y + 8, 1.4, 22, '#7a4b32');
       tri(g, '#f4f1ea', X + 10, y + 32, X + 13.7, y + 25, X + 17, y + 32);
     }
-    if (noPower() && frame % 60 < 30)
-      tri(
-        g,
-        '#ffd166',
-        X + rw / 2 + 2,
-        y + 6,
-        X + rw / 2 - 5,
-        y + 18,
-        X + rw / 2,
-        y + 18,
-        X + rw / 2 - 2,
-        y + 27,
-        X + rw / 2 + 5,
-        y + 15,
-        X + rw / 2,
-        y + 15,
-      );
   }
   /* shafts */
   for (const r of items.values()) {
@@ -610,8 +627,7 @@ function draw() {
       y = FY(r.hi),
       H = (r.hi - r.lo + 1) * FH,
       ex = r.t === 'express',
-      sv = r.t === 'service',
-      on = running(r);
+      sv = r.t === 'service';
     box(g, X, y, 36, H, ex ? '#3a2a55' : sv ? '#4b4a3a' : '#22343c');
     box(g, X + 3, y, 30, H, ex ? '#4c3a6e' : sv ? '#626150' : '#2e444e');
     box(g, X + 17.4, y, 1.2, H, '#0004');
@@ -627,6 +643,57 @@ function draw() {
     }
     box(g, X + 4, y - 9, 28, 9, '#8b979c', 1);
     dot(g, X + 18, y - 4.5, 3, '#4a545c');
+  }
+  g.restore();
+}
+/* the still scene is redrawn when the view or the building changes, and a few times a second as rooms change */
+let stale = true,
+  seen = '',
+  backT = 0;
+function draw() {
+  const h = hour(),
+    n = dark(h),
+    snow = S.wx === 'snow',
+    now = performance.now(),
+    view = `${cam.x.toFixed(2)},${cam.y.toFixed(2)},${cam.z.toFixed(3)},${cv.width},${cv.height},${!!tool}`,
+    z = Math.min(4, Math.ceil(cam.z * dpr));
+  frame++;
+  if (z !== stampZ) {
+    stampZ = z;
+    stamps = new Map();
+  }
+  if (stale || view !== seen || (speed && now - backT > 180)) {
+    if (back.canvas.width !== cv.width || back.canvas.height !== cv.height) {
+      back.canvas.width = cv.width;
+      back.canvas.height = cv.height;
+    }
+    g = back;
+    still();
+    g = front;
+    stale = false;
+    seen = view;
+    backT = now;
+  }
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.drawImage(back.canvas, 0, 0);
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.save();
+  g.translate(vw / 2, vh / 2);
+  g.scale(cam.z, cam.z);
+  g.translate(-cam.x, -cam.y);
+  const L = cam.x - vw / 2 / cam.z - 20,
+    Rr = cam.x + vw / 2 / cam.z + 20,
+    T = cam.y - vh / 2 / cam.z,
+    Bt = cam.y + vh / 2 / cam.z;
+  /* lift cars */
+  for (const r of items.values()) {
+    if (!D[r.t].shaft) continue;
+    const X = r.x * CW,
+      y = FY(r.hi),
+      ex = r.t === 'express',
+      sv = r.t === 'service',
+      on = running(r);
+    if (X > Rr || X + 36 < L) continue;
     for (const c of r.cars) {
       const rest = r.cars.indexOf(c) >= on && !c.load.length;
       const cy = -(c.y + 1) * FH;
@@ -650,9 +717,7 @@ function draw() {
         const a = c.load[i],
           px = X + 8.5 + (i % 5) * 4.6,
           py = cy + 30 - (i > 4 ? 3 : 0);
-        box(g, px - 2, py - 9, 4, 9, a.col, 1);
-        dot(g, px, py - 11, 1.9, a.sk);
-        if (a.sz > 1) trolley(a, px + 4, py);
+        person(a, px, py);
       }
       if (c.load.reduce((n, a) => n + a.sz, 0) >= D[r.t].cap) box(g, X + 4, cy + 4, 28, 2.4, '#ff5a3c');
     }
@@ -674,7 +739,7 @@ function draw() {
   for (const a of agents) {
     if (a.st === 'ride') continue;
     const y = -(a.st === 'stair' ? a.y : a.f) * FH - 3;
-    if (y < T || y - 20 > Bt) continue;
+    if (y < T || y - 20 > Bt || a.x * CW < L || a.x * CW > Rr) continue;
     person(a, a.x * CW, a.f === 0 && (a.x < 0 || a.x > W || !B(0, a.x | 0)) ? 0 : y);
   }
   /* crane on the highest point */

@@ -153,12 +153,11 @@ function ui() {
         D[G.has].n,
         list(G.has).some(reach) ? 'Open' : list(G.has).length ? 'Not connected' : 'Needed',
       ]);
-    l.push([!noPower(), 'Power', `${pw.use} / ${pw.cap}`]);
     const s = l.map(([o, n, v]) => `<li class="${o ? 'ok' : ''}"><span>${n}</span>${v}</li>`).join('');
     if ($('gl').dataset.s !== s) $('gl').innerHTML = $('gl').dataset.s = s;
   } else {
     set('gh', 'Five-star tower');
-    $('gl').innerHTML = `<li class="ok"><span>Power</span>${pw.use} / ${pw.cap}</li>`;
+    $('gl').innerHTML = `<li class="ok"><span>Milestones</span>${S.done.length} / ${MILES.length}</li>`;
   }
   const M = nextMile();
   set('mile', M ? `Next milestone: ${M.m.n}. ${M.m.d} Pays ${money(M.m.r)}.` : 'Every milestone reached.');
@@ -187,8 +186,6 @@ function toolCard(e) {
     add('Rent per day', d.rent && money(d.rent));
     add(tool === 'hotel' ? 'Per night' : 'Per customer', d.fee && money(d.fee));
     add('Open', d.open && `${d.open[0]}:00 to ${d.open[1]}:00`);
-    add('Power use', d.p);
-    add('Power supplied', d.gives);
     add('Upkeep per day', d.up && money(d.up));
   }
   const how = raze
@@ -202,14 +199,13 @@ function toolCard(e) {
           : 'Click for one, or drag sideways for a row.' +
             (tool === 'lobby' ? ' It can run to both edges of your lot.' : '');
   const tip = {
-    apt: 'Keep it 3 cells away from cafés, shops, restaurants and plants, or the noise upsets residents.',
+    apt: 'Keep it 3 cells away from cafés, shops and restaurants, or the noise upsets residents.',
     hotel: 'Needs housekeeping in the tower, and quiet neighbours.',
     cafe: 'Without one, office staff find no lunch and their happiness drops.',
     stairs:
       'Most useful near the street and around cafés, where people move only a floor or two. Click one later to see how busy it is.',
     slab: 'Rooms include their own floor. Use this to fill gaps, so people can walk past and the next storey has support.',
-    plant: 'Dig first: lay bare floor in the basement below your lobby.',
-    metro: 'Extend a lift down to it, or nobody can use it.',
+    metro: 'Click directly below your lobby, then extend a lift down to it, or nobody can use it.',
     service: 'Worth it once you have several shops, cafés or hotel rooms. Passengers never use it.',
     express: 'Pair it with a standard lift that shares a 10th floor, so people can change over.',
   }[tool];
@@ -281,8 +277,6 @@ function inspect() {
         money(d.fee * [0.8, 1, r.t === 'hotel' ? 1.35 : 1.3][r.price]),
       ]);
     if (d.up) rows.push(['Upkeep per day', money(d.up)]);
-    if (d.p) rows.push(['Power use', d.p]);
-    if (d.gives) rows.push(['Power supplied', d.gives]);
     if (d.n0 || d.vis) rows.push(['Happiness', Math.round(eff(r)) + ' of 100']);
   }
   const w = d.n0 || d.vis ? why(r) : [],
@@ -352,7 +346,7 @@ function menu(mode) {
     return;
   }
   e.innerHTML = `<header><h2>${mode === 'win' ? 'Five stars' : 'Menu'}</h2><button class="x" data-k="close" aria-label="Close">✕</button></header>${mode === 'win' ? `<p>${pop().toLocaleString('en-US')} people live, work and sleep in your tower. It took ${dayN() + 1} days. Keep building if you like.</p>` : ''}
- <h3>How it works</h3><p>Pick something to build, then click or drag. Drag across several floors to fill them. With nothing selected, drag to look around and click any room, lift or person for details.</p><p>Waiting for lifts is what upsets people most. Keep homes and hotel rooms three cells away from cafés, shops and plants. City taxes take a bigger share of rent as your rating rises, and building costs climb with height. Tenants leave after two bad days.</p><p><b>Happiness</b> is one room’s score out of 100. Lift waits, noise, high prices, missing lunch and power shortages lower it; a winter garden raises it. <b>Approval</b> is the average across everyone in the tower. <b>Power</b> comes from the street at first; past that limit you need a power plant.</p><p><b>Lift timetables:</b> click a lift to choose how many cars run, where idle ones wait at each time of day, and which floors it serves. Couriers and cleaners push trolleys that fill passenger lifts unless you build a service lift.</p><p>The <b>Report</b> shows your profit, and when lifts are slowest. <b>Objectives</b> lists what each star needs and the milestones that pay a bonus. Every few days someone will ask you to make a decision; the game pauses while you choose.</p><p>Keys: space pauses, 1 to 4 set speed, arrows pan, + and − zoom, G opens objectives, M mutes, Ctrl+Z undoes, Esc cancels. On touch, use two fingers to pan and zoom while building.</p>
+ <h3>How it works</h3><p>Pick something to build, then click or drag. Drag across several floors to fill them. With nothing selected, drag to look around and click any room, lift or person for details.</p><p>Waiting for lifts is what upsets people most. Keep homes and hotel rooms three cells away from cafés, shops and restaurants. City taxes take a bigger share of rent as your rating rises, and building costs climb with height. Tenants leave after two bad days.</p><p><b>Happiness</b> is one room’s score out of 100. Lift waits, noise, high prices and missing lunch lower it; a winter garden raises it. <b>Approval</b> is the average across everyone in the tower.</p><p><b>Lift timetables:</b> click a lift to choose how many cars run, where idle ones wait at each time of day, and which floors it serves. Couriers and cleaners push trolleys that fill passenger lifts unless you build a service lift.</p><p>The <b>Report</b> shows your profit, and when lifts are slowest. <b>Objectives</b> lists what each star needs and the milestones that pay a bonus. Every few days someone will ask you to make a decision; the game pauses while you choose.</p><p>Keys: space pauses, 1 to 4 set speed, arrows pan, + and − zoom, G opens objectives, M mutes, Ctrl+Z undoes, Esc cancels. On touch, use two fingers to pan and zoom while building.</p>
  <h3 style="margin-top:14px">Sound</h3>${[
    ['fx', 'Effects'],
    ['lift', 'Lift chimes'],
@@ -608,12 +602,15 @@ $('dlg').addEventListener('click', async (e) => {
 });
 
 /* ---------- camera and pointer ---------- */
+let quality = 1;
 function size() {
-  dpr = Math.min(devicePixelRatio || 1, 2);
   vw = cv.clientWidth;
   vh = cv.clientHeight;
-  cv.width = vw * dpr;
-  cv.height = vh * dpr;
+  /* very large windows and slow machines get fewer pixels, never less than one per CSS pixel times quality */
+  dpr = Math.min(devicePixelRatio || 1, 2, Math.max(1, Math.sqrt(5e6 / (vw * vh || 1)))) * quality;
+  cv.width = Math.round(vw * dpr);
+  cv.height = Math.round(vh * dpr);
+  stale = true;
   bound();
 }
 function bound() {
@@ -802,9 +799,28 @@ addEventListener('keydown', (e) => {
 /* ---------- run ---------- */
 let last = 0,
   uiT = 0;
+let camWas = '',
+  slow = 16;
+const camKey = () => cam.x + ',' + cam.y + ',' + cam.z;
 function loop(t) {
-  const dt = Math.min(0.05, (t - last) / 1000 || 0);
+  requestAnimationFrame(loop);
+  /* at most 60 frames a second; 20 when paused and untouched; 5 behind an open panel */
+  const gap = t - last,
+    open = !$('dlg').hidden || !$('ask').hidden,
+    still = !speed && !drag && !ghost && !pinch && !stale && camKey() === camWas;
+  if (gap < (open ? 200 : still ? 48 : 14)) return;
+  camWas = camKey();
+  const dt = Math.min(0.05, gap / 1000 || 0);
   last = t;
+  /* if frames stay slow while playing, draw fewer pixels */
+  if (speed && !open && gap < 500) {
+    slow = slow * 0.97 + gap * 0.03;
+    if (slow > 32 && quality > 0.6) {
+      quality *= 0.75;
+      slow = 16;
+      size();
+    }
+  }
   if (speed) {
     let m = dt * 11 * speed * (hour() < 5.5 || hour() > 23.5 ? 3 : 1);
     while (m > 0) {
@@ -819,8 +835,12 @@ function loop(t) {
       if (who.gone > 3) who = null;
     } else if (follow && !drag) {
       const p = spot(who);
-      cam.x += (p.x * CW - cam.x) * 0.08;
-      cam.y += (-p.y * FH - 18 - cam.y) * 0.08;
+      const dx = p.x * CW - cam.x,
+        dy = -p.y * FH - 18 - cam.y;
+      if (Math.abs(dx) + Math.abs(dy) > 0.4) {
+        cam.x += dx * 0.08;
+        cam.y += dy * 0.08;
+      }
       bound();
     }
   }
@@ -830,7 +850,6 @@ function loop(t) {
     uiT = t;
     ui();
   }
-  requestAnimationFrame(loop);
 }
 function start() {
   size();
@@ -876,9 +895,6 @@ window.storeys = {
   },
   get agents() {
     return agents;
-  },
-  get pw() {
-    return pw;
   },
   setCars,
   book,

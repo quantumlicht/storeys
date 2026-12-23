@@ -9,10 +9,10 @@ try {
 let A = null; // the live rig, made on the first click or key press because browsers require one
 
 /* ---------- raw material ---------- */
-function buffer(ctx, secs, fn, channels = 1) {
-  const n = Math.floor(secs * ctx.sampleRate),
-    b = ctx.createBuffer(channels, n, ctx.sampleRate);
-  for (let c = 0; c < channels; c++) fn(b.getChannelData(c), ctx.sampleRate, c);
+function buffer(ctx, secs, fn, channels = 1, rate = ctx.sampleRate) {
+  const n = Math.floor(secs * rate),
+    b = ctx.createBuffer(channels, n, rate);
+  for (let c = 0; c < channels; c++) fn(b.getChannelData(c), rate, c);
   return b;
 }
 /* blend the end into the start so a loop has no seam */
@@ -354,13 +354,19 @@ function soundAt(name, f, x, gain = 1) {
 
 /* ---------- background ---------- */
 function loops(o) {
-  const mk = (secs, fn, filters) => {
+  const mk = (secs, fn, filters, rate) => {
     let span;
     const s = o.ac.createBufferSource();
-    s.buffer = buffer(o.ac, secs, (d, r) => {
-      fn(d, r);
-      span = seamless(d, r);
-    });
+    s.buffer = buffer(
+      o.ac,
+      secs,
+      (d, r) => {
+        fn(d, r);
+        span = seamless(d, r);
+      },
+      1,
+      rate,
+    );
     s.loop = true;
     [s.loopStart, s.loopEnd] = span;
     const v = o.g(0, o.amb);
@@ -386,10 +392,15 @@ function loops(o) {
       ['highpass', 1400],
       ['lowpass', 8500],
     ]),
-    people: mk(8, murmur, [
-      ['highpass', 180],
-      ['lowpass', 2600],
-    ]),
+    people: mk(
+      8,
+      murmur,
+      [
+        ['highpass', 180],
+        ['lowpass', 2600],
+      ],
+      16000,
+    ), // voices need no high frequencies, and this keeps the first click quick
   };
 }
 const amb = (o = A) => ({ ac: o.ac, noise: o.noise, to: o.amb });

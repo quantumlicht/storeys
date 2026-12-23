@@ -1,8 +1,8 @@
 'use strict';
 /* Things that happen to the tower: timed effects, decisions, milestones, and the people you can click on. */
 
-/* ---------- timed effects: S.mods = [{ k, m, until, n }] multiply visitors, rent, lift speed or power use ---------- */
-const MODS = { vis: 'Visitors', rent: 'Office rent', speed: 'Lift speed', power: 'Power use' };
+/* ---------- timed effects: S.mods = [{ k, m, until, n }] multiply visitors, rent or lift speed ---------- */
+const MODS = { vis: 'Visitors', rent: 'Office rent', speed: 'Lift speed' };
 const mod = (k) => S.mods.reduce((a, m) => (m.k === k && S.T < m.until ? a * m.m : a), 1);
 const lasting = (k, m, days) => S.mods.push({ k, m, until: (dayN() + 1 + days) * 1440 });
 const cheer = (n, test = () => true) => {
@@ -100,14 +100,6 @@ const ASKS = [
     b: ['Leave it', 'Nothing changes.'],
   },
   {
-    id: 'saving',
-    n: 'An energy-saving refit',
-    d: 'New lighting would cut the tower’s power use for a while.',
-    when: () => pw.use > pw.cap * 0.65,
-    a: ['Fit it', 'Power use down 20% for two weeks.', () => 25000 * S.star, () => lasting('power', 0.8, 14)],
-    b: ['Skip it', 'Nothing changes.'],
-  },
-  {
     id: 'critic',
     n: 'A food critic is in town',
     d: 'She only writes about places she is invited to.',
@@ -149,7 +141,6 @@ function answer(yes) {
   (yes ? q.a : q.b)[3]?.();
   S.ask = null;
   S.nextAsk = dayN() + 4 + ((R() * 4) | 0);
-  power();
 }
 
 /* ---------- milestones: v() gives [progress, goal] ---------- */
@@ -241,9 +232,9 @@ const HOW = {
   2: () =>
     'Offices are quickest, at 8 people each. Fill floors 1 to 3 on both sides of the lift, then add a second lift car.',
   3: () =>
-    `Keep adding offices and apartments. The street supplies ${GRID} units of power, so dig a basement and build a power plant before you pass that. Add a café when staff cannot find lunch.`,
+    `Keep adding offices and apartments. As the tower fills, give each lift 3 or 4 cars and add a second shaft before queues build up. Add a café when staff cannot find lunch.`,
   4: () =>
-    `The metro station goes in a basement. Lay bare floor under the lobby, place the station (${D.metro.w} cells wide), then extend a lift down to it. Several lifts with 4 or more cars will hold approval up.`,
+    `Place the metro station directly below your lobby. It is ${D.metro.w} cells wide and brings its own floor. Then extend a lift down to it. Several lifts with 4 or more cars will hold approval up.`,
   5: () =>
     `The observatory needs floor ${D.obs.fmin} or higher, ${D.obs.w} clear cells and about ${money(priceAt('obs', D.obs.fmin))}. Nothing can stand above it, and a lift must reach it. Split floors between lifts to keep waits short.`,
 };
@@ -268,10 +259,9 @@ function gripes() {
   for (const r of homes()) {
     if (!r.n) continue;
     if (r.mood < 65) add('Long lift waits', 'Add cars or another shaft, or adjust the timetable.');
-    if (noise(r)) add('Noise', 'Keep homes and hotel rooms 3 cells from cafés, shops and plants.');
+    if (noise(r)) add('Noise', 'Keep homes and hotel rooms 3 cells from cafés, shops and restaurants.');
     if ((r.hungry || 0) > 3) add('Nowhere to eat', 'Add a café or restaurant.');
     if (r.price === 2) add('High prices', 'Drop them to standard.');
-    if (noPower()) add('Power shortage', 'Build a power plant.');
   }
   return [...c].sort((a, b) => b[1][0] - a[1][0]);
 }

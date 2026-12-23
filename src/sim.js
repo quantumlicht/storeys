@@ -11,10 +11,9 @@ const W = 90, // lot width; saves from narrower lots load with the new space on 
   CW = 12,
   FH = 36,
   SLAB = 500,
-  LOBBY = 1000,
-  GRID = 70;
+  LOBBY = 1000;
 
-/* ---------- catalogue: w cells, c cost, s star, p power, up upkeep per day ---------- */
+/* ---------- catalogue: w cells, c cost, s star, up upkeep per day ---------- */
 const D = {
   lobby: { n: 'Lobby', c: LOBBY, s: 1, cell: 2, d: 'Street-level floor. Holds up everything above it.' },
   slab: { n: 'Bare floor', c: SLAB, s: 1, cell: 1, d: 'Connects rooms and supports the next storey.' },
@@ -42,7 +41,6 @@ const D = {
     w: 6,
     c: 40000,
     s: 1,
-    p: 3,
     rent: 7000,
     n0: 8,
     fmin: 1,
@@ -53,7 +51,6 @@ const D = {
     w: 6,
     c: 50000,
     s: 1,
-    p: 2,
     rent: 6500,
     n0: 4,
     fmin: 1,
@@ -65,7 +62,6 @@ const D = {
     w: 5,
     c: 45000,
     s: 1,
-    p: 3,
     up: 1500,
     open: [7, 20],
     seat: 14,
@@ -75,24 +71,11 @@ const D = {
     loud: 1,
     d: 'Lunch for workers, plus walk-in trade.',
   },
-  plant: {
-    n: 'Power plant',
-    w: 8,
-    c: 90000,
-    s: 2,
-    up: 2500,
-    gives: 150,
-    fmax: -1,
-    fmin: LO,
-    loud: 1,
-    d: 'Basement only. Adds 150 units of power.',
-  },
   hotel: {
     n: 'Hotel room',
     w: 3,
     c: 26000,
     s: 2,
-    p: 1,
     n0: 2,
     fee: 6500,
     fmin: 1,
@@ -104,7 +87,6 @@ const D = {
     w: 5,
     c: 60000,
     s: 2,
-    p: 3,
     up: 2000,
     fmin: LO,
     d: 'Three cleaners, good for about 15 hotel rooms.',
@@ -114,7 +96,6 @@ const D = {
     w: 7,
     c: 90000,
     s: 2,
-    p: 4,
     up: 1500,
     open: [9, 20],
     seat: 16,
@@ -128,7 +109,6 @@ const D = {
     w: 9,
     c: 120000,
     s: 2,
-    p: 5,
     up: 3000,
     open: [11, 23],
     seat: 26,
@@ -143,7 +123,6 @@ const D = {
     w: 8,
     c: 70000,
     s: 3,
-    p: 2,
     up: 800,
     fmin: 1,
     d: 'Lifts the mood of rooms within two floors.',
@@ -153,7 +132,6 @@ const D = {
     w: 14,
     c: 320000,
     s: 3,
-    p: 10,
     up: 6000,
     open: [13, 24],
     seat: 70,
@@ -191,7 +169,6 @@ const D = {
     w: 16,
     c: 900000,
     s: 3,
-    p: 8,
     up: 4000,
     fmax: -1,
     fmin: LO,
@@ -203,7 +180,6 @@ const D = {
     w: 16,
     c: 4000000,
     s: 4,
-    p: 12,
     up: 8000,
     open: [10, 23],
     seat: 90,
@@ -304,7 +280,7 @@ function blank() {
   undo = [];
   popup = [];
   sel = 0;
-  dirty = true;
+  dirty = stale = true;
 }
 function fill(r, v) {
   for (let f = r.lo ?? r.f; f <= (r.hi ?? r.f); f++)
@@ -313,7 +289,7 @@ function fill(r, v) {
       if (v && !built[row(f)][x]) built[row(f)][x] = f ? 1 : 2;
     }
   if (v && r.t === 'stairs') for (let x = r.x; x < r.x + 3; x++) built[row(r.f + 1)][x] ||= 1;
-  dirty = true;
+  dirty = stale = true;
 }
 function mk(t, f, x, o = {}) {
   const d = D[t],
@@ -389,7 +365,7 @@ function toggleStop(r, f) {
     r.skip.push(f);
     delete r.q[f]; // anyone waiting there finds another way
   }
-  dirty = true;
+  dirty = stale = true;
 }
 
 /* ---------- walking graph ---------- */
@@ -823,7 +799,7 @@ function sched(r, z) {
       });
     }
     add(rnd(15.5, 20.5), () => {
-      if (!live(r) || r.dirty || r.n || noPower() || !reach(r)) return;
+      if (!live(r) || r.dirty || r.n || !reach(r)) return;
       if (R() > [0.98, 0.88, 0.62][r.price] * (0.55 + eff(r) / 180) * (S.conf ? 1.3 : 1)) return;
       r.n = 1 + (R() < 0.6);
       for (let i = 0; i < r.n; i++) {
@@ -863,7 +839,7 @@ function sched(r, z) {
               : rnd(17.5, 21.5)
             : rnd(d.open[0] + 0.3, d.open[1] - 1.5);
       add(t, () => {
-        if (live(r) && !noPower())
+        if (live(r))
           fromStreet(r, (ok) => {
             if (ok) visit(null, r, () => live(r) && toStreet(r, () => {}, r));
           });
@@ -964,7 +940,7 @@ function hourly() {
   for (const r of items.values()) if (r.cars) r.waits *= 0.93; // a bad reputation fades
   if (h >= 7 && h <= 20)
     for (const r of items.values())
-      if (D[r.t].rent && !r.n && !noPower() && R() < [0.5, 0.34, 0.2][r.price] && reach(r)) {
+      if (D[r.t].rent && !r.n && R() < [0.5, 0.34, 0.2][r.price] && reach(r)) {
         r.n = D[r.t].n0;
         r.mood = 78;
         r.hungry = 0;
@@ -1017,18 +993,7 @@ function clean() {
   }
 }
 
-/* ---------- mood, power, rating ---------- */
-let pw = { use: 0, cap: GRID };
-const power = () => {
-    let u = 0,
-      c = GRID;
-    for (const r of items.values()) {
-      u += D[r.t].p || 0;
-      c += D[r.t].gives || 0;
-    }
-    return (pw = { use: Math.round(u * mod('power')), cap: c });
-  },
-  noPower = () => pw.use > pw.cap;
+/* ---------- mood and rating ---------- */
 function noise(r) {
   if (!D[r.t].quiet) return 0;
   let n = 0;
@@ -1038,18 +1003,13 @@ function noise(r) {
 }
 const green = (r) => (list('garden').some((g) => Math.abs(g.f - r.f) < 3) ? 10 : 0);
 function eff(r) {
-  return clamp(
-    r.mood - noise(r) + green(r) - [-12, 0, 14][r.price] - (r.hungry || 0) - (noPower() ? 25 : 0),
-    0,
-    100,
-  );
+  return clamp(r.mood - noise(r) + green(r) - [-12, 0, 14][r.price] - (r.hungry || 0), 0, 100);
 }
 function why(r) {
   const w = [];
   if (!reach(r)) w.push('Nobody can get here. Connect it with stairs or a lift.');
-  if (noPower()) w.push('The tower is short of power.');
   if (r.mood < 55) w.push('People wait too long for lifts.');
-  if (noise(r)) w.push('It is noisy: a shop, café or plant is too close.');
+  if (noise(r)) w.push('It is noisy: a shop, café or restaurant is too close.');
   if ((r.hungry || 0) > 5) w.push('Nowhere to eat nearby.');
   if (r.price === 2) w.push('The price is high.');
   return w;
@@ -1082,10 +1042,6 @@ function rate() {
 function advice() {
   const it = [...items.values()],
     v = it.filter((r) => (D[r.t].n0 || D[r.t].vis || r.t === 'metro') && !reach(r))[0];
-  if (noPower())
-    return S.star < 2
-      ? 'You are over the street’s power supply. Hold off building until two stars unlock the power plant.'
-      : 'Not enough power. Dig a basement under the lobby and build a power plant.';
   if (v)
     return `${D[v.t].n} on floor ${v.f < 0 ? 'B' + -v.f : v.f} cannot be reached. Extend a lift or add stairs.`;
   const l = it.filter((r) => D[r.t].shaft).sort((a, b) => b.waits - a.waits)[0];
@@ -1127,7 +1083,6 @@ function step(dt) {
       newDay();
     }
     if (m % 60 === 0) {
-      power();
       hourly();
     }
     if (m % 10 === 0) {
@@ -1299,7 +1254,7 @@ function commit(pl) {
       for (const k in r.q) if (!stops(r, +k)) delete r.q[k];
     } else if (D[p.t].cell) {
       built[row(p.f)][p.x] = D[p.t].cell;
-      dirty = true;
+      dirty = stale = true;
     } else {
       const k = D[p.t].shaft ? p : check(p.t, p.f, p.x);
       if (k.e) {
@@ -1314,7 +1269,6 @@ function commit(pl) {
     sum += p.c;
     n++;
   }
-  power();
   if (add.length) undo.push({ add });
   if (n) sound(D[pl[0].t].cell ? 'slab' : D[pl[0].t].shaft || pl[0].t === 'stairs' ? 'steel' : 'build');
   else if (err) {
@@ -1332,9 +1286,8 @@ function remove(r, silent) {
       a.f = clamp(Math.round(c.y), r.lo, r.hi);
       reroute(a);
     }
-  dirty = true;
+  dirty = stale = true;
   if (sel === r.id) sel = 0;
-  power();
 }
 function demolish(f, x) {
   const r = items.get(O(f, x));
@@ -1351,7 +1304,7 @@ function demolish(f, x) {
     if (B(g, x) || (f === 0 && B(-1, x))) return toast('Something rests on this floor.');
     if (st && st.t === 'stairs') return toast('Stairs land here.');
     built[row(f)][x] = 0;
-    dirty = true;
+    dirty = stale = true;
   }
   ui();
 }
@@ -1383,7 +1336,6 @@ function doUndo() {
     fill(r, r.id);
     book('Building', -u.back);
   }
-  power();
   sound('undo');
   ui();
 }
@@ -1477,6 +1429,7 @@ function load(o) {
   const h = hour(),
     we = wkend();
   for (const r of o.i) {
+    if (r.t === 'plant') S.cash += 90000; // power was removed from the game: refund old plants
     if (!Object.hasOwn(D, r.t) || D[r.t].cell) continue;
     const d = D[r.t],
       f = Math.round(num(r.f, LO, HI, 1)),
@@ -1522,9 +1475,8 @@ function load(o) {
               ? q.n
               : 0;
   }
-  dirty = true;
+  dirty = stale = true;
   graph();
-  power();
   for (const r of items.values()) sched(r, dayN() * 1440);
   palette();
 }
@@ -1548,7 +1500,6 @@ function starter() {
   }
   for (let x = M + 17; x < M + 44; x++) built[row(1)][x] ||= 1;
   graph();
-  power();
   for (const r of items.values()) sched(r, 0);
   palette();
   S.last = {};
