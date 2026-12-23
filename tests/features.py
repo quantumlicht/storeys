@@ -16,6 +16,11 @@ with sync_playwright() as p:
     pg.keyboard.press('q');ok('locked rooms explain',E('tool') is None and 'unlocks at 4' in pg.inner_text('#toast'))
     pg.keyboard.press('a');click(1,34,button='right');ok('right click puts the tool down',E('tool') is None)
     ok('no key is used twice',E("new Set(Object.values(KEYS)).size===Object.keys(KEYS).length&&Object.keys(D).every(t=>keyOf(t))"))
+    # sections
+    ok('everything has exactly one section',E("()=>{const a=SECTIONS.flatMap(s=>s[2]);return a.length===new Set(a).size&&Object.keys(D).every(t=>a.includes(t))&&a.every(t=>D[t])}"))
+    pg.click('[data-sec=fun]');ok('a section folds',pg.locator('[data-t=cafe]').count()==0);pg.keyboard.press('c');ok('a key opens its section',pg.locator('[data-t=cafe][aria-pressed=true]').count()==1);pg.keyboard.press('Escape')
+    ok('folding is remembered',E("()=>{fold('work',false);const v=localStorage.getItem('storeys-sections');fold('work',true);return !v.includes('work')}"))
+    E("()=>{S.star=5;unfolded=SECTIONS.map(s=>s[0]);palette()}");h=E("$('build').scrollHeight");pg.screenshot(path=str(SH/'list.png'));print('   full list height, all open',h);E("()=>{S.star=1;palette()}")
     # build over
     old=E("({t:items.get(O(1,34)).t,id:O(1,34),n:items.size,cash:S.cash})");pg.keyboard.press('c');click(1,35);ok('blocked without Shift',E('items.size')==old['n'] and 'Shift' in pg.inner_text('#toast'))
     pg.keyboard.down('Shift');pg.mouse.move(*xy(1,34));pg.wait_for_timeout(80);pg.screenshot(path=str(SH/'over.png'));pg.mouse.down();pg.mouse.up();pg.keyboard.up('Shift')
@@ -54,6 +59,6 @@ with sync_playwright() as p:
     ok('reload during a visit is safe',E("()=>{S.passed=0;S.visit=dayN()+1;const d=S.visit;while(!tour)step(.5);load(JSON.parse(JSON.stringify(dump())));return tour===null&&S.visit===d+1}"))
     ok('a save without the new fields loads',E("()=>{const o=JSON.parse(JSON.stringify(dump()));for(const k of['wf','tk','vd','ps','mk','nv','vp','vc'])delete o.S[k];o.i.forEach(r=>{delete r.j;delete r.hd});load(o);for(let i=0;i<3000;i++)step(.6);return S.news&&Number.isFinite(S.cash)}"))
     ok('hostile values are cleaned',E("()=>{const o=JSON.parse(JSON.stringify(dump()));Object.assign(o.S,{wf:'<b>',mk:['x',null],vp:{id:'<img>',day:'q'},nv:null,vc:-5});o.i[0].j='zz';load(o);step(1);return S.vip===null&&S.marks.every(Number.isFinite)&&S.vips===0}"))
-    pg.set_viewport_size({'width':400,'height':780});E("home();$('ask').hidden=true;cards=[];setTool('suite')");pg.wait_for_timeout(200);pg.screenshot(path=str(SH/'phone.png'));ok('no sideways scroll on a phone',E("document.documentElement.scrollWidth")==400)
+    pg.set_viewport_size({'width':400,'height':780});E("home();$('ask').hidden=true;cards=[];setTool('suite')");pg.wait_for_timeout(200);pg.screenshot(path=str(SH/'phone.png'));pg.keyboard.press('Escape');pg.click('[data-sec=work]');ok('one section at a time on a phone',pg.locator('.fold[aria-expanded=true]').count()==1);pg.wait_for_timeout(150);pg.screenshot(path=str(SH/'phone2.png'));ok('no sideways scroll on a phone',E("document.documentElement.scrollWidth")==400)
     print('page errors',er);b.close()
 assert not bad and not er,bad

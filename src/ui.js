@@ -33,6 +33,7 @@ const KEYS = {
   x: 'raze',
 };
 const keyOf = (t) => (Object.entries(KEYS).find(([, v]) => v === t)?.[0] || '').toUpperCase();
+const short = (n) => (n >= 1e6 ? `$${n / 1e6}M` : n >= 1000 ? `$${n / 1000}k` : `$${n}`);
 function pickTool(t) {
   if (t !== 'raze' && D[t].s > S.star) return toast(`${D[t].n} unlocks at ${D[t].s} stars.`);
   setTool(tool === t ? null : t);
@@ -41,16 +42,58 @@ let swapOn = false; // the toggle on the build card; holding Shift does the same
 function setSwap(held) {
   swap = swapOn || held;
 }
+/* the build list, in sections that fold; which ones are open is remembered */
+const SECTIONS = [
+  ['base', 'Floors and lifts', ['lobby', 'slab', 'stairs', 'lift', 'service', 'express', 'metro']],
+  ['work', 'Offices and homes', ['office', 'apt']],
+  ['fun', 'Shops and leisure', ['cafe', 'rest', 'shop', 'cinema', 'garden', 'obs']],
+  ['hotel', 'Hotel', ['hotel', 'suite', 'pent']],
+  ['care', 'Services', ['laundry', 'waste']],
+];
+let unfolded = ['base', 'work', 'fun'];
+try {
+  const o = JSON.parse(localStorage.getItem('storeys-sections'));
+  if (Array.isArray(o)) unfolded = SECTIONS.map((s) => s[0]).filter((k) => o.includes(k));
+} catch {}
+const narrow = matchMedia('(max-width: 699px)');
+function fold(k, open) {
+  /* on a phone the list is one sideways row, so only one section is open at a time */
+  unfolded = open
+    ? [...(narrow.matches ? [] : unfolded.filter((v) => v !== k)), k]
+    : unfolded.filter((v) => v !== k);
+  try {
+    localStorage.setItem('storeys-sections', JSON.stringify(unfolded));
+  } catch {}
+  palette();
+}
 function palette() {
-  const n = $('build');
-  n.innerHTML = Object.entries(D)
-    .filter(([k, d]) => d.s <= S.star + 1)
-    .map(
-      ([k, d]) =>
-        `<button data-t="${k}" title="${d.d}" ${d.s > S.star ? 'disabled' : ''} aria-pressed="${tool === k}"><canvas width="156" height="102"></canvas><span>${d.n}</span><small>${d.s > S.star ? `At ${d.s} stars` : money(d.c) + (d.cell ? ' each' : '')}</small><kbd>${keyOf(k)}</kbd></button>`,
-    )
-    .join('');
-  n.querySelectorAll('button').forEach((b) => {
+  const n = $('build'),
+    focus = n.contains(document.activeElement) ? document.activeElement.dataset : null,
+    only = narrow.matches ? unfolded.at(-1) : null;
+  n.innerHTML = SECTIONS.map(([k, name, all]) => {
+    const have = all.filter((t) => D[t].s <= S.star),
+      next = all.filter((t) => D[t].s === S.star + 1);
+    if (!have.length && !next.length) return '';
+    const open = only ? only === k : unfolded.includes(k);
+    return `<section><button class="fold" data-sec="${k}" aria-expanded="${open}"><span>${name}</span><i>${have.length || ''}</i></button>${
+      open
+        ? have
+            .map(
+              (t) =>
+                `<button class="item" data-t="${t}" title="${D[t].d}" aria-pressed="${tool === t}"><canvas width="156" height="102"></canvas><span>${D[t].n}</span><small>${short(D[t].c)}</small><kbd>${keyOf(t)}</kbd></button>`,
+            )
+            .join('') +
+          (next.length
+            ? `<p>At ${S.star + 1} stars: ${next.map((t) => D[t].n.toLowerCase()).join(', ')}</p>`
+            : '')
+        : ''
+    }</section>`;
+  }).join('');
+  if (focus)
+    n.querySelector(focus.sec ? `[data-sec="${focus.sec}"]` : `[data-t="${focus.t}"]`)?.focus({
+      preventScroll: true,
+    });
+  n.querySelectorAll('.item').forEach((b) => {
     const t = b.dataset.t,
       c = b.firstChild.getContext('2d'),
       d = D[t];
@@ -85,19 +128,23 @@ function palette() {
 }
 $('build').onclick = (e) => {
   const b = e.target.closest('button');
-  if (b && !b.disabled) {
-    setTool(tool === b.dataset.t ? null : b.dataset.t);
-  }
+  if (b?.dataset.sec) fold(b.dataset.sec, b.getAttribute('aria-expanded') !== 'true');
+  else if (b) setTool(tool === b.dataset.t ? null : b.dataset.t);
 };
+narrow.addEventListener('change', () => palette());
 function setTool(t) {
   tool = t;
   ghost = null;
   if (t) {
     sel = 0;
     who = null;
+    /* a tool picked by key brings its section into view */
+    const home = SECTIONS.find((s) => s[2].includes(t))?.[0];
+    if (home && !$('build').querySelector(`[data-t="${t}"]`)) fold(home, true);
+    $('build').querySelector(`[data-t="${t}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   $('build')
-    .querySelectorAll('button')
+    .querySelectorAll('.item')
     .forEach((b) => b.setAttribute('aria-pressed', b.dataset.t === t));
   cv.style.cursor = t ? 'crosshair' : 'grab';
   tools();
