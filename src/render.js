@@ -736,7 +736,13 @@ function draw() {
         label(Math.round(r.waits) + 'm', r.x * CW + 18, FY(Math.round((r.lo + r.hi) / 2)) + 20);
         continue;
       }
-      if (r.t === 'stairs' || !(D[r.t].n0 || D[r.t].vis)) continue;
+      if (r.t === 'stairs') {
+        const c = climbs(r).now;
+        box(g, r.x * CW, FY(r.f), 36, 33, '#0d3a3b99');
+        label(c[0] + c[1] + '', r.x * CW + 18, FY(r.f) + 20);
+        continue;
+      }
+      if (!(D[r.t].n0 || D[r.t].vis)) continue;
       const e = eff(r);
       box(
         g,

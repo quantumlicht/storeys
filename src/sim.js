@@ -377,6 +377,8 @@ const liftUpkeep = (r, weekend) =>
       0,
     ) * { lift: 1500, service: 1200, express: 4000 }[r.t],
   );
+/* stairs keep a tally: [up, down] today and yesterday, and climbs in each hour of today */
+const climbs = (r) => (r.st ||= { now: [0, 0], last: [0, 0], hr: Array(24).fill(0) });
 function toggleStop(r, f) {
   r.skip ||= [];
   if (r.skip.includes(f)) r.skip = r.skip.filter((v) => v !== f);
@@ -446,7 +448,8 @@ function route(f1, x1, f2, x2, staff = false) {
           pv[v] = [u, { r, from: f, to: g }];
         }
       };
-      if (r.t === 'stairs') go(f === r.f ? f + 1 : r.f, 10);
+      if (r.t === 'stairs')
+        go(f === r.f ? f + 1 : r.f, staff ? 70 : 10); // trolleys avoid stairs
       else {
         const q = r.q[f],
           l = q ? q.u.length + q.d.length : 0,
@@ -579,6 +582,9 @@ function stepAgent(a, dt) {
     a.x = p.r.x + (u ? 0.4 + 2.2 * k : 2.6 - 2.2 * k);
     a.face = u ? 1 : -1;
     if (k >= 1) {
+      const c = climbs(p.r);
+      c.now[u ? 0 : 1]++;
+      c.hr[Math.floor(hour())]++;
       a.f = a.y = p.to;
       a.i++;
       a.st = 'walk';
@@ -908,6 +914,7 @@ function newDay() {
   }
   for (const r of items.values()) {
     r.today = 0;
+    if (r.st) r.st = { now: [0, 0], last: r.st.now, hr: Array(24).fill(0) };
     sched(r, z);
   }
   S.served = S.nights = 0;
@@ -1417,6 +1424,7 @@ function dump() {
       c: r.cars?.length,
       sc: r.sch,
       sk: r.skip,
+      st: r.st,
     })),
   };
 }
@@ -1491,6 +1499,10 @@ function load(o) {
       e.skip = arr(r.sk)
         .filter((f) => Number.isInteger(f) && f >= e.lo && f <= e.hi)
         .slice(0, Math.max(0, e.hi - e.lo - 1));
+    }
+    if (r.t === 'stairs' && r.st) {
+      const n = (v, k) => Array.from({ length: k }, (_, i) => Math.round(num(arr(v)[i], 0, 1e6, 0)));
+      e.st = { now: n(r.st.now, 2), last: n(r.st.last, 2), hr: n(r.st.hr, 24) };
     }
     let bad = false;
     for (let g = e.lo ?? f; g <= (e.hi ?? f); g++) if (!free(g, x, d.w)) bad = true;

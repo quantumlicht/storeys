@@ -110,7 +110,10 @@ $('tools').onclick = (e) => {
   if (k === 'mood') {
     over = over === 'mood' ? 'none' : 'mood';
     tools();
-    if (over === 'mood') toast('Rooms show happiness out of 100. Lifts show average wait in game minutes.');
+    if (over === 'mood')
+      toast(
+        'Rooms show happiness out of 100. Lifts show average wait in game minutes. Stairs show climbs today.',
+      );
   }
   if (k === 'in') zoom(1.25);
   if (k === 'out') zoom(0.8);
@@ -202,6 +205,8 @@ function toolCard(e) {
     apt: 'Keep it 3 cells away from cafés, shops, restaurants and plants, or the noise upsets residents.',
     hotel: 'Needs housekeeping in the tower, and quiet neighbours.',
     cafe: 'Without one, office staff find no lunch and their happiness drops.',
+    stairs:
+      'Most useful near the street and around cafés, where people move only a floor or two. Click one later to see how busy it is.',
     slab: 'Rooms include their own floor. Use this to fill gaps, so people can walk past and the next storey has support.',
     plant: 'Dig first: lay bare floor in the basement below your lobby.',
     metro: 'Extend a lift down to it, or nobody can use it.',
@@ -243,6 +248,23 @@ function inspect() {
     bt.push(
       ['car+', `Add car, ${money(d.car)}`, r.cars.length > 7 || S.cash < d.car],
       ['car-', 'Remove car', r.cars.length < 2],
+    );
+  } else if (r.t === 'stairs') {
+    const { now, last, hr } = climbs(r),
+      top = hr.indexOf(Math.max(...hr)),
+      on = agents.filter((a) => a.st === 'stair' && a.path[a.i]?.r === r).length;
+    rows.push(
+      [
+        'Links',
+        [r.f, r.f + 1].map((f) => (f === 0 ? 'Street' : f < 0 ? 'B' + -f : 'Floor ' + f)).join(' and '),
+      ],
+      ['On the stairs now', on],
+      ['Up today', now[0]],
+      ['Down today', now[1]],
+      ['Busiest hour today', hr[top] ? `${top}:00, ${hr[top]} people` : 'None yet'],
+      ['Yesterday', last[0] + last[1] + ' people'],
+      ['Time per flight', '5 min'],
+      ['Upkeep', 'None'],
     );
   } else {
     rows.push(['Floor', r.f === 0 ? 'Street' : r.f]);
@@ -441,6 +463,17 @@ function bars(id, title, vals, name, fmt, tick) {
   const say = (i) => `${name(i)}: ${fmt(vals[i])}`;
   return `<h3>${title}</h3><p class="read" id="${id}">${hi > 0 ? 'Highest, ' + say(top) : ''}</p><div class="bars" data-for="${id}">${vals.map((v, i) => `<div tabindex="0" role="img" aria-label="${v === null ? name(i) + ': no trips' : say(i)}"><i class="${v < 0 ? 'neg' : ''}" style="height:${(Math.abs(v || 0) / span) * 100}%;bottom:${((v < 0 ? v - lo : -lo) / span) * 100}%"></i></div>`).join('')}</div><div class="ticks">${vals.map((_, i) => `<span>${tick(i)}</span>`).join('')}</div>`;
 }
+/* how much work the stairs take off the lifts, then each staircase, busiest first */
+function stairsReport() {
+  const l = list('stairs')
+      .map((r) => [r, climbs(r).last[0] + climbs(r).last[1], climbs(r).now[0] + climbs(r).now[1]])
+      .sort((a, b) => b[1] + b[2] - a[1] - a[2]),
+    all = l.reduce((a, r) => a + r[1], 0),
+    rides = S.wl.reduce((a, h) => a + h[1], 0);
+  if (!l.length)
+    return '<h3>Stairs</h3><p>You have none. A staircase between two busy floors keeps short trips out of the lifts.</p>';
+  return `<h3>Stairs</h3><p>${all + rides ? `Yesterday people climbed ${all.toLocaleString('en-US')} ${all === 1 ? 'flight' : 'flights'} and took ${rides.toLocaleString('en-US')} lift rides. Stairs handled ${Math.round((all / (all + rides)) * 100)}% of the total.` : 'Totals appear after a full day.'}</p><dl>${l.map(([r, y, t]) => `<dt>${place(r.f).replace(/^./, (c) => c.toUpperCase())}, cell ${r.x + 1}</dt><dd>${t} today, ${y} yesterday</dd>`).join('')}</dl>`;
+}
 function report() {
   menu('report');
 }
@@ -475,6 +508,7 @@ function reportBody() {
        )
      : '<h3>Average lift wait by hour</h3><p>Come back after a full day to see when your lifts struggle.</p>'
  }
+ ${stairsReport()}
  <h3>Lifts</h3><dl>${lifts.map((r) => `<dt>${D[r.t].n}, cell ${r.x + 1}, floors ${r.lo} to ${r.hi}</dt><dd>${r.cars.length} ${r.cars.length > 1 ? 'cars' : 'car'}, ${Math.round(r.waits)} min</dd>`).join('')}</dl>
  ${L.length ? `<h3>Yesterday’s books</h3><dl>${L.map(([k, v]) => `<dt>${k}</dt><dd>${money(v)}</dd>`).join('')}</dl>` : ''}
  ${on.length ? `<h3>In effect now</h3><dl>${on.map((m) => `<dt>${MODS[m.k]}</dt><dd>${m.m > 1 ? '+' : '−'}${Math.round(Math.abs(m.m - 1) * 100)}% to day ${Math.floor(m.until / 1440)}</dd>`).join('')}</dl>` : ''}`;
@@ -697,7 +731,7 @@ cv.onpointerup = (e) => {
       (e.clientY - b.top - vh / 2) / cam.z + cam.y,
     );
     follow = !!who;
-    sel = !who && r && r.id !== sel && r.t !== 'stairs' ? r.id : 0;
+    sel = !who && r && r.id !== sel ? r.id : 0;
     ui();
   }
   drag = null;
