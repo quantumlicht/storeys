@@ -343,7 +343,18 @@ const wx = (x) => (x - cam.x) * cam.z + vw / 2,
   FY = (f) => -(f + 1) * FH; /* FY: world y of the top of floor f; street is y=0 */
 let ghost = null,
   frame = 0;
+function trolley(a, x, y) {
+  const parcels = a.sz > 2;
+  box(g, x - 3.6, y - 2.6, 7.2, 1.2, '#4a545c');
+  dot(g, x - 2.4, y - 0.8, 0.9, '#222');
+  dot(g, x + 2.4, y - 0.8, 0.9, '#222');
+  if (!parcels) return box(g, x - 3, y - 7.6, 6, 5, '#8fc3cf', 1);
+  box(g, x - 3.2, y - 7, 4, 4.4, '#b5793f');
+  box(g, x + 0.8, y - 6, 2.6, 3.4, '#d6a261');
+  box(g, x - 2.4, y - 10, 3.6, 3, '#d6a261');
+}
 function person(a, x, y) {
+  if (a.sz > 1) trolley(a, x + (a.face || 1) * 6.5, y);
   const c = g,
     w = a.st === 'walk' || a.st === 'stair',
     b = w ? Math.sin(frame * 0.35 + a.ph) : 0,
@@ -598,9 +609,11 @@ function draw() {
     const X = r.x * CW,
       y = FY(r.hi),
       H = (r.hi - r.lo + 1) * FH,
-      ex = r.t === 'express';
-    box(g, X, y, 36, H, ex ? '#3a2a55' : '#22343c');
-    box(g, X + 3, y, 30, H, ex ? '#4c3a6e' : '#2e444e');
+      ex = r.t === 'express',
+      sv = r.t === 'service',
+      on = running(r);
+    box(g, X, y, 36, H, ex ? '#3a2a55' : sv ? '#4b4a3a' : '#22343c');
+    box(g, X + 3, y, 30, H, ex ? '#4c3a6e' : sv ? '#626150' : '#2e444e');
     box(g, X + 17.4, y, 1.2, H, '#0004');
     for (let f = r.lo; f <= r.hi; f++) {
       const q = FY(f);
@@ -615,6 +628,7 @@ function draw() {
     box(g, X + 4, y - 9, 28, 9, '#8b979c', 1);
     dot(g, X + 18, y - 4.5, 3, '#4a545c');
     for (const c of r.cars) {
+      const rest = r.cars.indexOf(c) >= on && !c.load.length;
       const cy = -(c.y + 1) * FH;
       g.strokeStyle = '#0b1418';
       g.lineWidth = 1;
@@ -622,16 +636,25 @@ function draw() {
       g.moveTo(X + 18, y);
       g.lineTo(X + 18, cy + 4);
       g.stroke();
-      box(g, X + 4, cy + 4, 28, 29, c.off > 0 ? '#777' : ex ? '#f3a712' : '#f4f1ea', 2);
-      box(g, X + 6, cy + 7, 24, 23, c.door > 0 ? '#ffe9a8' : '#c9d9da');
+      box(
+        g,
+        X + 4,
+        cy + 4,
+        28,
+        29,
+        c.off > 0 || rest ? '#6d7b80' : ex ? '#f3a712' : sv ? '#b9c48f' : '#f4f1ea',
+        2,
+      );
+      box(g, X + 6, cy + 7, 24, 23, rest ? '#3c4a50' : c.door > 0 ? '#ffe9a8' : '#c9d9da');
       for (let i = 0; i < Math.min(c.load.length, 8); i++) {
         const a = c.load[i],
           px = X + 8.5 + (i % 5) * 4.6,
           py = cy + 30 - (i > 4 ? 3 : 0);
         box(g, px - 2, py - 9, 4, 9, a.col, 1);
         dot(g, px, py - 11, 1.9, a.sk);
+        if (a.sz > 1) trolley(a, px + 4, py);
       }
-      if (c.load.length >= D[r.t].cap) box(g, X + 4, cy + 4, 28, 2.4, '#ff5a3c');
+      if (c.load.reduce((n, a) => n + a.sz, 0) >= D[r.t].cap) box(g, X + 4, cy + 4, 28, 2.4, '#ff5a3c');
     }
   }
   /* people */

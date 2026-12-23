@@ -1,7 +1,7 @@
 'use strict';
 /* Sound. Everything is synthesised: struck objects are sums of decaying partials, and friction, air and
    crowds are shaped noise. sound(name) plays one effect; ambience() keeps the background in step with the game. */
-const VOL = { fx: 0.8, amb: 0.6 };
+const VOL = { fx: 0.8, lift: 0.5, amb: 0.6 };
 try {
   const v = JSON.parse(localStorage.getItem('storeys-audio'));
   for (const k in VOL) if (Number.isFinite(v?.[k])) VOL[k] = clamp(v[k], 0, 1);
@@ -107,14 +107,14 @@ function rig(ac) {
 }
 
 /* ---------- building blocks; o is where a sound goes ---------- */
-function hit(o, t, partials, gain = 1) {
+function hit(o, t, partials, gain = 1, attack = 0.0015) {
   for (const [f, a, decay] of partials) {
     const s = o.ac.createOscillator(),
       v = o.ac.createGain();
     s.frequency.value = f;
     v.gain.setValueAtTime(0, t);
-    v.gain.linearRampToValueAtTime(a * gain, t + 0.0015);
-    v.gain.setTargetAtTime(0, t + 0.0015, decay / 4);
+    v.gain.linearRampToValueAtTime(a * gain, t + attack);
+    v.gain.setTargetAtTime(0, t + attack, decay / 4);
     s.connect(v).connect(o.to);
     s.start(t);
     s.stop(t + decay * 2);
@@ -243,17 +243,29 @@ const FX = {
       if (i % 6 === 0) knock(o, u, 0.22, rnd(0.6, 1.3));
     }
   },
-  /* brass bell, then a pair of doors running on their track */
+  /* a soft felt-hammer chime, then doors breathing open */
   lift(o, t) {
-    hit(o, t, [
-      [1046, 0.34, 1.1],
-      [1052, 0.12, 0.9],
-      [2887, 0.13, 0.5],
-      [5640, 0.05, 0.22],
-    ]);
-    hiss(o, t, 0.008, { f: 5000, g: 0.12 });
-    slide(o, t + 0.16, 0.42, 0.55);
-    hiss(o, t + 0.56, 0.05, { type: 'lowpass', f: 420, g: 0.35 });
+    hit(
+      o,
+      t,
+      [
+        [523, 0.1, 0.7],
+        [1046, 0.018, 0.3],
+      ],
+      1,
+      0.012,
+    );
+    hit(
+      o,
+      t + 0.17,
+      [
+        [392, 0.08, 0.8],
+        [784, 0.012, 0.3],
+      ],
+      1,
+      0.012,
+    );
+    hiss(o, t + 0.2, 0.5, { type: 'lowpass', f: 420, f2: 700, g: 0.07, a: 0.28 });
   },
   /* mechanical till: keys, bell, drawer, loose change */
   till(o, t) {
@@ -314,7 +326,7 @@ const FX = {
 };
 
 /* ---------- playing ---------- */
-const GAP = { lift: 0.5, door: 0.6, click: 0.04, till: 3 }; // seconds before the same effect may repeat
+const GAP = { lift: 2.4, door: 0.6, click: 0.04, till: 3 }; // seconds before the same effect may repeat
 function voice(o, name, t, pan = 0, gain = 1) {
   const v = o.g(gain),
     p = o.ac.createStereoPanner();
@@ -328,7 +340,7 @@ function voice(o, name, t, pan = 0, gain = 1) {
 function sound(name, pan, gain) {
   if (!A || A.ac.state !== 'running' || !VOL.fx || document.hidden) return;
   const t = A.ac.currentTime;
-  if (t - (A.last[name] ?? -9) < (GAP[name] || 0.06)) return;
+  if (t - (A.last[name] ?? -9) < (GAP[name] || 0.06) * (name === 'lift' ? 1 + speed / 4 : 1)) return;
   A.last[name] = t;
   voice(A, name, t + 0.005, pan, gain);
 }

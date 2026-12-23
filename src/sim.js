@@ -162,6 +162,18 @@ const D = {
     loud: 1,
     d: 'Two big crowds a day. Give it lifts.',
   },
+  service: {
+    n: 'Service lift',
+    w: 3,
+    c: 60000,
+    s: 2,
+    shaft: 1,
+    span: 45,
+    cap: 12,
+    v: 0.5,
+    car: 30000,
+    d: 'For couriers and cleaners only. Keeps their trolleys out of your passenger lifts.',
+  },
   express: {
     n: 'Express lift',
     w: 3,
@@ -327,7 +339,56 @@ function setCars(r, n) {
     });
   }
 }
-const stops = (r, f) => f >= r.lo && f <= r.hi && (r.t === 'lift' || f <= 0 || f % 10 === 0);
+const stops = (r, f) =>
+  f >= r.lo && f <= r.hi && (r.t !== 'express' || f <= 0 || f % 10 === 0) && !r.skip?.includes(f);
+
+/* ---------- lift timetables ----------
+   r.sch holds eight [parking, cars] pairs: four periods on weekdays, then the same four at weekends.
+   parking: 0 mixed, 1 street, 2 spread out, 3 top. cars: how many run, capped at how many there are. */
+const PERIODS = [
+  ['Morning', 6, 11],
+  ['Midday', 11, 15],
+  ['Evening', 15, 21],
+  ['Night', 21, 30],
+];
+const PARK = ['Street and spread', 'At street', 'Spread out', 'At the top'];
+const PLANS = {
+  always: () => Array.from({ length: 8 }, () => [0, 8]),
+  office: () => [
+    [1, 8],
+    [2, 8],
+    [3, 8],
+    [1, 1],
+    [0, 2],
+    [2, 2],
+    [0, 2],
+    [1, 1],
+  ],
+};
+const period = (h = hour()) => PERIODS.findIndex(([, a, b]) => (h >= a && h < b) || h + 24 < b);
+const slot = (r) => r.sch?.[period() + (wkend() ? 4 : 0)] || [0, 8];
+const running = (r) => clamp(slot(r)[1], 1, r.cars.length);
+/* a car costs money only for the hours it runs */
+const liftUpkeep = (r, weekend) =>
+  Math.round(
+    PERIODS.reduce(
+      (a, [, from, to], i) =>
+        a + (clamp(r.sch?.[i + (weekend ? 4 : 0)][1] ?? 8, 1, r.cars.length) * (to - from)) / 24,
+      0,
+    ) * { lift: 1500, service: 1200, express: 4000 }[r.t],
+  );
+function toggleStop(r, f) {
+  r.skip ||= [];
+  if (r.skip.includes(f)) r.skip = r.skip.filter((v) => v !== f);
+  else {
+    let n = 0;
+    for (let g = r.lo; g <= r.hi; g++) if (stops(r, g)) n++;
+    if (n < 3) return toast('A lift needs at least two stops.');
+    r.skip.push(f);
+    delete r.q[f]; // anyone waiting there finds another way
+  }
+  dirty = true;
+}
 
 /* ---------- walking graph ---------- */
 function graph() {
@@ -358,13 +419,13 @@ function graph() {
   }
 }
 const seg = (f, x) => (f === 0 ? segAt[row(0)][0] : (segAt[row(f)]?.[clamp(Math.floor(x), 0, W - 1)] ?? -1));
-function route(f1, x1, f2, x2) {
+function route(f1, x1, f2, x2, staff = false) {
   if (dirty) graph();
   const a = seg(f1, x1),
     b = seg(f2, x2);
   if (a < 0 || b < 0) return null;
   if (a === b) return [];
-  const k = a * 4096 + b;
+  const k = (a * 4096 + b) * 2 + +staff;
   if (routes.has(k)) return routes.get(k);
   const n = segs.length,
     ds = new Float64Array(n).fill(1e9),
@@ -377,6 +438,7 @@ function route(f1, x1, f2, x2) {
     if (u < 0 || u === b) break;
     done[u] = 1;
     for (const [r, f] of segs[u].tr) {
+      if (r.t === 'service' && !staff) continue;
       const go = (g, c) => {
         const v = segAt[row(g)][r.x + 1];
         if (v >= 0 && ds[u] + c < ds[v]) {
@@ -388,7 +450,7 @@ function route(f1, x1, f2, x2) {
       else {
         const q = r.q[f],
           l = q ? q.u.length + q.d.length : 0,
-          base = 14 + (l * 1.6) / r.cars.length;
+          base = 14 + (l * 1.6) / running(r) + (staff && r.t !== 'service' ? 40 : 0);
         for (let g = r.lo; g <= r.hi; g++) if (g !== f && stops(r, g)) go(g, base + Math.abs(g - f) * 0.5);
       }
     }
@@ -410,12 +472,13 @@ function bestLift(a, p) {
     low = 1e9;
   for (const r of items.values()) {
     const d = D[r.t];
-    if (!d.shaft || !stops(r, p.from) || !stops(r, p.to)) continue;
+    if (!d.shaft || !stops(r, p.from) || !stops(r, p.to) || (r.t === 'service' && !a.staff)) continue;
     if (seg(p.from, r.x + 1) !== s1 || seg(p.to, r.x + 1) !== s2) continue;
     const q = r.q[p.from],
       n = q ? q[p.to > p.from ? 'u' : 'd'].length : 0;
     const score =
-      (n / (r.cars.length * d.cap)) * 40 +
+      (n / (running(r) * d.cap)) * 40 +
+      (a.staff && r.t !== 'service' ? 60 : 0) +
       r.waits * 0.08 +
       Math.abs(r.x + 1.5 - a.x) * 0.7 +
       Math.abs(p.to - p.from) / d.v / 2;
@@ -431,7 +494,8 @@ const reach = (r) => !!route(0, 0, r.f, r.x + 1);
 /* ---------- people ---------- */
 const COL = ['#e4572e', '#2e86ab', '#f3a712', '#7a4fa3', '#3c9d6b', '#d94f86', '#34506b', '#f4f1ea'],
   SKIN = ['#f1c9a5', '#d9a273', '#a86b43', '#6f4430'];
-function trip(f, x, tf, tx, rate, done, look) {
+/* cargo: how many places a trolley takes in a lift; whoever pushes one counts as staff */
+function trip(f, x, tf, tx, rate, done, look, cargo = 0) {
   const a = {
     f,
     x,
@@ -447,8 +511,10 @@ function trip(f, x, tf, tx, rate, done, look) {
     sk: pick(SKIN),
     v: rnd(0.75, 1.05),
     ph: R() * 9,
+    sz: cargo || 1,
+    staff: cargo > 0,
   };
-  a.path = route(f, x, tf, tx);
+  a.path = route(f, x, tf, tx, a.staff);
   if (!a.path) {
     if (rate && rate.mood) rate.mood = Math.max(0, rate.mood - 3);
     done(false);
@@ -461,7 +527,7 @@ function reroute(a) {
   a.car = null;
   a.i = 0;
   a.chosen = -1;
-  a.path = route(a.f, a.x, a.tf, a.tx);
+  a.path = route(a.f, a.x, a.tf, a.tx, a.staff);
   if (!a.path) {
     a.dead = 1;
     a.done(false);
@@ -523,7 +589,7 @@ function stepAgent(a, dt) {
     const p = a.path[a.i];
     if (!items.has(p.r.id) || !stops(p.r, a.f)) return reroute(a);
     if (a.w0 > 150) {
-      logWait(a.w0);
+      if (!a.staff) logWait(a.w0);
       const q = p.r.q[a.f],
         l = p.to > p.from ? q.u : q.d;
       l.splice(l.indexOf(a), 1);
@@ -545,7 +611,9 @@ function stepCar(r, c, dt) {
     c.door -= dt;
     return;
   }
-  const room = D[r.t].cap - c.load.length;
+  const live = running(r),
+    room = r.cars.indexOf(c) < live ? D[r.t].cap - c.load.reduce((n, a) => n + a.sz, 0) : 0, // a car off duty takes nobody
+    fits = (l) => l.length > 0 && l[0].sz <= room;
   let up = 1e9,
     dn = -1e9,
     upT = -1e9,
@@ -559,11 +627,13 @@ function stepCar(r, c, dt) {
     for (const k in r.q) {
       const q = r.q[k],
         f = +k;
-      if (!q.u.length && !q.d.length) continue;
+      const u = fits(q.u),
+        d = fits(q.d);
+      if (!u && !d) continue;
       if (!c.load.length) {
         const n = q.u.length + q.d.length;
         let claimed = 0;
-        for (const o of r.cars)
+        for (const o of r.cars.slice(0, live))
           if (
             o !== c &&
             o.off <= 0 &&
@@ -573,10 +643,10 @@ function stepCar(r, c, dt) {
             claimed++;
         if (claimed * D[r.t].cap >= n) continue;
       }
-      if (q.u.length && f >= c.y) up = Math.min(up, f);
-      if (q.d.length && f <= c.y) dn = Math.max(dn, f);
-      if (q.d.length && f >= c.y) upT = Math.max(upT, f);
-      if (q.u.length && f <= c.y) dnT = Math.min(dnT, f);
+      if (u && f >= c.y) up = Math.min(up, f);
+      if (d && f <= c.y) dn = Math.max(dn, f);
+      if (d && f >= c.y) upT = Math.max(upT, f);
+      if (u && f <= c.y) dnT = Math.min(dnT, f);
     }
   const hasUp = up < 1e9 || upT > -1e9,
     hasDn = dn > -1e9 || dnT < 1e9;
@@ -589,9 +659,11 @@ function stepCar(r, c, dt) {
   if (t === null) {
     const i = r.cars.indexOf(c),
       h =
-        r.idle === 1 || (i % 2 === 0 && r.idle !== 2)
+        i >= live || slot(r)[0] === 1 || (i % 2 === 0 && slot(r)[0] === 0)
           ? clamp(0, r.lo, r.hi)
-          : Math.round(r.lo + ((r.hi - r.lo) * (i + 1)) / (r.cars.length + 1)),
+          : slot(r)[0] === 3
+            ? r.hi
+            : Math.round(r.lo + ((r.hi - r.lo) * (i + 1)) / (live + 1)),
       d = h - c.y;
     if (Math.abs(d) > 0.02) c.y += Math.sign(d) * Math.min(Math.abs(d), D[r.t].v * mod('speed') * dt);
     return;
@@ -621,17 +693,19 @@ function stepCar(r, c, dt) {
       if (!ahead.length && (c.dir > 0 ? q.d : q.u).length) c.dir = -c.dir;
     }
     const l = c.dir > 0 ? q.u : q.d;
-    while (l.length && c.load.length < D[r.t].cap) {
+    let left = room > 0 ? D[r.t].cap - c.load.reduce((n, a) => n + a.sz, 0) : 0;
+    while (l.length && l[0].sz <= left) {
       const a = l.shift();
+      left -= a.sz;
       a.st = 'ride';
       a.car = c;
       c.load.push(a);
       r.waits = r.waits * 0.96 + a.w0 * 0.04;
-      logWait(a.w0);
+      if (!a.staff) logWait(a.w0);
       n++;
     }
   }
-  if (n) soundAt('lift', t, r.x, 0.5);
+  if (n && VOL.lift) soundAt('lift', t, r.x, VOL.lift * (r.t === 'service' ? 0.5 : 1));
   c.door = 1.2 + n * 0.1;
 }
 
@@ -754,6 +828,10 @@ function sched(r, z) {
       book('Hotel nights', d.fee * [0.8, 1, 1.35][r.price]);
     });
   }
+  /* deliveries: goods for shops and kitchens early, parcels for offices mid-morning */
+  if (S.star > 1 && (r.t === 'cafe' || r.t === 'shop' || r.t === 'rest'))
+    for (let i = 0; i < (r.t === 'rest' ? 2 : 1); i++) add(rnd(6, 9), () => deliver(r));
+  if (S.star > 2 && r.t === 'office' && r.n && !we && R() < 0.5) add(rnd(9, 12), () => deliver(r));
   if (d.vis) {
     const same = list(r.t).length,
       n = Math.round(
@@ -786,6 +864,25 @@ function sched(r, z) {
       });
     }
   }
+}
+const COURIER = '#c98a2b';
+function deliver(r) {
+  if (!live(r)) return;
+  const x = R() < 0.5 ? -9 : W + 9;
+  trip(
+    0,
+    x,
+    r.f,
+    mid(r),
+    null,
+    (ok) => {
+      if (!live(r)) return;
+      if (!ok) return void (r.mood = Math.max(0, r.mood - 3)); // the delivery never came
+      at(S.T + rnd(6, 14), () => live(r) && trip(r.f, mid(r), 0, x, null, () => {}, COURIER, 3));
+    },
+    COURIER,
+    3,
+  );
 }
 function newDay() {
   const z = dayN() * 1440,
@@ -820,7 +917,7 @@ function midnight() {
     rent = 0;
   for (const r of items.values()) {
     const d = D[r.t];
-    if (d.shaft) up += r.cars.length * (r.t === 'lift' ? 1500 : 4000);
+    if (d.shaft) up += liftUpkeep(r, Math.floor((S.T - 1) / 1440) % 7 > 4);
     else up += d.up || 0;
     if (d.rent && r.n) {
       rent += d.rent * [0.8, 1, 1.25][r.price] * (r.t === 'office' ? mod('rent') : 1);
@@ -903,10 +1000,11 @@ function clean() {
           at(S.T + 18, () => {
             if (live(r)) r.dirty = 0;
             const o = live(r) ? r : l;
-            trip(o.f, mid(o), l.f, mid(l), null, () => l.busy--, '#ffffff');
+            trip(o.f, mid(o), l.f, mid(l), null, () => l.busy--, '#ffffff', 2);
           });
         },
         '#ffffff',
+        2,
       );
     }
   }
@@ -984,6 +1082,14 @@ function advice() {
   if (v)
     return `${D[v.t].n} on floor ${v.f < 0 ? 'B' + -v.f : v.f} cannot be reached. Extend a lift or add stairs.`;
   const l = it.filter((r) => D[r.t].shaft).sort((a, b) => b.waits - a.waits)[0];
+  if (
+    l &&
+    l.waits > 25 &&
+    S.star > 1 &&
+    !list('service').length &&
+    list('cafe').length + list('shop').length + list('rest').length > 2
+  )
+    return 'Delivery trolleys take three places each in your passenger lifts. A service lift would free that space.';
   if (l && l.waits > 38)
     return `The lift near the ${l.x < W / 3 ? 'left' : l.x < (W * 2) / 3 ? 'middle' : 'right'} averages ${Math.round(l.waits)} minutes’ wait. Add a car or a second shaft.`;
   const dr = it.filter((r) => r.dirty === 1).length;
@@ -1117,7 +1223,7 @@ function plan(t, p) {
     }
     lo = Math.max(lo, LO);
     hi = Math.min(hi, HI);
-    if (hi - lo > d.span) e = `A standard lift reaches ${d.span} floors.`;
+    if (hi - lo > d.span) e = `A ${d.n.toLowerCase()} reaches ${d.span} floors.`;
     if ((lo > 0 && !supported(lo, x, 3)) || (hi < 0 && !supported(hi, x, 3)))
       e = 'The shaft must start from a built floor.';
     for (let f = lo; f <= hi; f++) {
@@ -1309,7 +1415,8 @@ function dump() {
       lo: r.lo,
       hi: r.hi,
       c: r.cars?.length,
-      q: r.idle,
+      sc: r.sch,
+      sk: r.skip,
     })),
   };
 }
@@ -1376,7 +1483,14 @@ function load(o) {
       e.lo = Math.round(num(r.lo, LO, HI, 0));
       e.hi = Math.round(num(r.hi, e.lo, HI, e.lo + 1));
       e.nc = Math.round(num(r.c, 1, 8, 1));
-      e.idle = Math.round(num(r.q, 0, 2, 0));
+      const old = Math.round(num(r.q, 0, 2, 0)); // saves from before timetables had one parking rule
+      e.sch = PLANS.always().map((p, i) => [
+        Math.round(num(arr(r.sc)[i]?.[0], 0, 3, old)),
+        Math.round(num(arr(r.sc)[i]?.[1], 1, 8, 8)),
+      ]);
+      e.skip = arr(r.sk)
+        .filter((f) => Number.isInteger(f) && f >= e.lo && f <= e.hi)
+        .slice(0, Math.max(0, e.hi - e.lo - 1));
     }
     let bad = false;
     for (let g = e.lo ?? f; g <= (e.hi ?? f); g++) if (!free(g, x, d.w)) bad = true;

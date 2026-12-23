@@ -236,6 +236,46 @@ function nextMile() {
   return best;
 }
 
+/* ---------- objectives: how to reach each star, and what is dragging approval down ---------- */
+const HOW = {
+  2: () =>
+    'Offices are quickest, at 8 people each. Fill floors 1 to 3 on both sides of the lift, then add a second lift car.',
+  3: () =>
+    `Keep adding offices and apartments. The street supplies ${GRID} units of power, so dig a basement and build a power plant before you pass that. Add a café when staff cannot find lunch.`,
+  4: () =>
+    `The metro station goes in a basement. Lay bare floor under the lobby, place the station (${D.metro.w} cells wide), then extend a lift down to it. Several lifts with 4 or more cars will hold approval up.`,
+  5: () =>
+    `The observatory needs floor ${D.obs.fmin} or higher, ${D.obs.w} clear cells and about ${money(priceAt('obs', D.obs.fmin))}. Nothing can stand above it, and a lift must reach it. Split floors between lifts to keep waits short.`,
+};
+function needs(n) {
+  const g = STAR[n],
+    l = [['People', pop(), g.pop, `${pop().toLocaleString('en-US')} of ${g.pop.toLocaleString('en-US')}`]];
+  if (g.app) l.push(['Approval', appr(), g.app, `${appr()}%, needs ${g.app}%`]);
+  if (g.has) {
+    const open = list(g.has).some(reach);
+    l.push([
+      D[g.has].n,
+      open ? 1 : 0,
+      1,
+      open ? 'Open' : list(g.has).length ? 'Built, not connected' : 'Not built',
+    ]);
+  }
+  return l;
+}
+function gripes() {
+  const c = new Map(),
+    add = (k, fix) => c.set(k, [(c.get(k)?.[0] || 0) + 1, fix]);
+  for (const r of homes()) {
+    if (!r.n) continue;
+    if (r.mood < 65) add('Long lift waits', 'Add cars or another shaft, or adjust the timetable.');
+    if (noise(r)) add('Noise', 'Keep homes and hotel rooms 3 cells from cafés, shops and plants.');
+    if ((r.hungry || 0) > 3) add('Nowhere to eat', 'Add a café or restaurant.');
+    if (r.price === 2) add('High prices', 'Drop them to standard.');
+    if (noPower()) add('Power shortage', 'Build a power plant.');
+  }
+  return [...c].sort((a, b) => b[1][0] - a[1][0]);
+}
+
 /* ---------- people ---------- */
 const NAMES =
   'Amélie,Mathis,Priya,Olivier,Noor,Tomasz,Camille,Kwame,Léa,Hiro,Marisol,Étienne,Fatou,Lukas,Mei,Rosalie,Omar,Ingrid,Théo,Anjali,Félix,Zainab,Mateo,Simone,Yusuf,Clémence,Dmitri,Alma,Jonas,Nadia'.split(
@@ -262,16 +302,17 @@ function about(a) {
   a.nm ||= pick(NAMES);
   const to = a.tx < 0 || a.tx >= W ? null : items.get(O(a.tf, Math.floor(a.tx))),
     r = a.rate,
-    role =
-      !r && a.col === '#ffffff'
-        ? 'Cleaner'
-        : r?.t === 'office'
-          ? `Works on ${place(r.f)}`
-          : r?.t === 'apt'
-            ? `Lives on ${place(r.f)}`
-            : r?.t === 'hotel'
-              ? `Hotel guest, ${place(r.f)}`
-              : 'Visitor',
+    role = a.staff
+      ? a.col === COURIER
+        ? 'Courier'
+        : 'Cleaner'
+      : r?.t === 'office'
+        ? `Works on ${place(r.f)}`
+        : r?.t === 'apt'
+          ? `Lives on ${place(r.f)}`
+          : r?.t === 'hotel'
+            ? `Hotel guest, ${place(r.f)}`
+            : 'Visitor',
     goal = to ? `${D[to.t].n}, ${place(to.f)}` : 'Home, across town',
     now = {
       walk: 'Walking',
@@ -291,6 +332,7 @@ function about(a) {
             : 'Good, no queue.';
   else if (a.st === 'ride') say = a.car && a.car.load.length > 9 ? 'Mind your elbows.' : 'Going nicely.';
   else if (a.st === 'stair') say = 'Good for the legs.';
+  else if (role === 'Courier') say = to ? 'Mind the trolley, please.' : 'All delivered.';
   else if (a.wait > 45) say = `I lost ${Math.round(a.wait)} minutes to those lifts.`;
   else
     say =

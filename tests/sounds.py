@@ -5,7 +5,7 @@ R=pathlib.Path(__file__).resolve().parents[1];SH=R/'tests/shots';SH.mkdir(exist_
 with sync_playwright() as p:
     b=p.chromium.launch(args=['--autoplay-policy=user-gesture-required']);pg=b.new_page(viewport={'width':1100,'height':760});errs=[]
     pg.on('pageerror',lambda e:errs.append(str(e)))
-    pg.goto((R/'index.html').as_uri());bad=[]
+    pg.goto((R/'index.html').as_uri());pg.evaluate('shut()');bad=[]
     for n in pg.evaluate('Object.keys(FX)'):
         d=pg.evaluate('n=>renderSound(n).then(a=>Array.from(a))',n);pk=max(map(abs,d))
         end=max(i for i,v in enumerate(d) if abs(v)>pk*.01)/48000

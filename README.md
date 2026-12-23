@@ -8,6 +8,10 @@ It is an original game in the tower-sim genre, with its own name, art, rules and
 
 Open `index.html` in a browser. There is no build step and there are no dependencies. The game saves to that browser every night (game time); the menu has a save code for moving a tower elsewhere.
 
+## Lifts
+
+Each lift has a timetable: how many cars run, and where idle ones wait, for four periods on weekdays and weekends. Stops can be switched off per floor. Service lifts carry only couriers and cleaners, whose trolleys take two or three places in a passenger lift.
+
 ## Star ratings
 
 | Stars | Population | Approval | Also needed |
