@@ -1,0 +1,30 @@
+# Storeys
+
+A tower-building management game for the browser. Build offices, flats, cafés and hotels, keep the lifts moving, and climb from one star to five.
+
+It is an original game in the tower-sim genre, with its own name, art, rules and balance.
+
+## Play
+
+Open `index.html` in a browser. There is no build step and there are no dependencies. The game saves to that browser every night (game time); the menu has a save code for moving a tower elsewhere.
+
+## Star ratings
+
+| Stars | Population | Approval | Also needed |
+|---|---|---|---|
+| 2 | 80 | | |
+| 3 | 250 | 55% | |
+| 4 | 550 | 60% | Metro station, connected |
+| 5 | 1,000 | 65% | Observatory, connected |
+
+## Code
+
+- `src/sim.js`: room catalogue (`D`), state, routing, people, lifts, schedules, economy, building rules, saves
+- `src/render.js`: canvas drawing
+- `src/ui.js`: interface, input, main loop
+
+The files are plain scripts sharing one scope, loaded in that order, so the game also runs from `file://`. Most balance numbers are in `D`, `STAR` and `TAX` at the top of `sim.js`.
+
+## Play-test
+
+`python3 tests/playtest.py` has a scripted builder play up to 200 days in headless Chromium and prints progress and page errors. It needs `pip install playwright` and `playwright install chromium`.

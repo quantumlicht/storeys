@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Storeys</title>
+    <meta name="description" content="Storeys: build a tower, keep the lifts moving, reach five stars." />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&display=swap"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Storeys</h1>
+      <div class="stat">Cash<b id="cash"></b></div>
+      <div class="stat">Yesterday<b id="net"></b></div>
+      <div class="stat">Population<b id="pop"></b></div>
+      <div class="stat">Approval<b id="appr"></b></div>
+      <div class="stat">Rating<b id="stars" role="img"></b></div>
+      <div class="stat"><span id="day"></span><b id="clock"></b></div>
+      <div id="speed" role="group" aria-label="Game speed"></div>
+    </header>
+    <nav id="build" aria-label="Build"></nav>
+    <main>
+      <canvas id="cv" tabindex="0" aria-label="The tower. Arrow keys pan; plus and minus zoom."></canvas>
+      <section id="goal" class="card">
+        <h2 id="gh"></h2>
+        <ul id="gl"></ul>
+        <p id="tip"></p>
+      </section>
+      <section id="insp" class="card" hidden></section>
+      <div id="tools"></div>
+      <div id="toast" role="status"></div>
+      <section id="dlg" class="card" role="dialog" aria-label="Menu" hidden></section>
+    </main>
+    <script src="src/sim.js"></script>
+    <script src="src/render.js"></script>
+    <script src="src/ui.js"></script>
+  </body>
+</html>

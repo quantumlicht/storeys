@@ -1,0 +1,365 @@
+/* deep pine housing, white type, coral accent; one palette in both themes because the game has its own day and night */
+:root {
+  color-scheme: dark;
+  --pine: #0d3a3b;
+  --pine2: #164e4e;
+  --pine3: #22686a;
+  --ink: #f4fbf8;
+  --dim: #b5d3cd;
+  --coral: #ff7657;
+  --gold: #ffd166;
+}
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+html,
+body {
+  height: 100%;
+}
+body {
+  margin: 0;
+  background: var(--pine);
+  color: var(--ink);
+  font:
+    15px/1.4 Lexend,
+    system-ui,
+    sans-serif;
+  overflow: hidden;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / 196px minmax(0, 1fr);
+  grid-template-areas: 'top top' 'build view';
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: var(--pine2);
+  border: 0;
+  border-radius: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  cursor: pointer;
+}
+button:hover {
+  background: var(--pine3);
+}
+button:focus-visible,
+textarea:focus-visible,
+canvas:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: -3px;
+}
+button[aria-pressed='true'] {
+  background: var(--coral);
+  color: #2b0d06;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+h2,
+h3,
+p {
+  margin: 0;
+}
+h2 {
+  font-size: 17px;
+  line-height: 1.2;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+header {
+  grid-area: top;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 20px;
+  padding: 8px 14px;
+}
+h1 {
+  font-size: 26px;
+  line-height: 1;
+  margin: 0;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.stat {
+  font-size: 13px;
+  color: var(--dim);
+  line-height: 1.2;
+}
+.stat b {
+  display: block;
+  font-size: 18px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#stars {
+  color: var(--gold);
+  letter-spacing: 1px;
+}
+#speed {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+#speed button {
+  min-width: 44px;
+  padding: 0 9px;
+}
+
+nav {
+  grid-area: build;
+  overflow-y: auto;
+  padding: 0 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+nav button {
+  display: grid;
+  grid-template-columns: 52px 1fr;
+  gap: 0 8px;
+  align-items: center;
+  text-align: left;
+  padding: 5px 8px 5px 5px;
+  min-height: 48px;
+  flex: none;
+  font-size: 14px;
+  line-height: 1.15;
+}
+nav canvas {
+  width: 52px;
+  height: 34px;
+  border-radius: 4px;
+  grid-row: span 2;
+  background: #0a2c2d;
+}
+nav small {
+  font-size: 13px;
+  color: var(--dim);
+}
+nav [aria-pressed='true'] small {
+  color: #4a1a0e;
+}
+
+main {
+  grid-area: view;
+  position: relative;
+  overflow: hidden;
+  border-top-left-radius: 14px;
+}
+#cv {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  display: block;
+}
+.card {
+  position: absolute;
+  background: var(--pine);
+  border-radius: 12px;
+  padding: 12px 14px;
+  box-shadow: 0 4px 0 #0005;
+}
+#goal {
+  left: 12px;
+  top: 12px;
+  width: 250px;
+  font-size: 14px;
+}
+#goal ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+#goal li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--dim);
+}
+#goal li.ok {
+  color: var(--ink);
+}
+#goal li.ok::before {
+  content: '✓';
+}
+#goal li span {
+  flex: 1;
+}
+#tip {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--pine3);
+}
+#insp {
+  right: 12px;
+  top: 12px;
+  width: 268px;
+  max-height: calc(100% - 84px);
+  overflow: auto;
+}
+#insp header,
+#dlg header {
+  padding: 0;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  margin-bottom: 6px;
+}
+.x {
+  min-width: 44px;
+  padding: 0;
+}
+.row {
+  display: flex;
+  gap: 4px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.row button {
+  flex: 1 1 auto;
+}
+dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 3px 10px;
+  font-size: 14px;
+}
+dt {
+  color: var(--dim);
+}
+dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.warn {
+  color: #ffb3a0;
+}
+#tools {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: calc(100% - 24px);
+}
+#tools button {
+  background: var(--pine);
+  box-shadow: 0 3px 0 #0005;
+}
+#tools button:hover {
+  background: var(--pine3);
+}
+#tools [aria-pressed='true'] {
+  background: var(--coral);
+}
+#toast {
+  position: absolute;
+  left: 50%;
+  bottom: 70px;
+  transform: translateX(-50%);
+  background: #fff;
+  color: #10312f;
+  border-radius: 10px;
+  padding: 10px 16px;
+  font-weight: 500;
+  max-width: min(90%, 440px);
+  opacity: 0;
+  transition: opacity 0.25s;
+  pointer-events: none;
+  text-align: center;
+}
+#toast.on {
+  opacity: 1;
+}
+#dlg {
+  inset: 12px;
+  margin: auto;
+  width: min(520px, calc(100% - 24px));
+  height: fit-content;
+  max-height: calc(100% - 24px);
+  overflow: auto;
+}
+#dlg p {
+  margin: 8px 0;
+}
+textarea {
+  width: 100%;
+  height: 70px;
+  font: 16px/1.3 monospace;
+  background: #072627;
+  color: var(--ink);
+  border: 1px solid var(--pine3);
+  border-radius: 8px;
+  padding: 8px;
+}
+[hidden] {
+  display: none !important;
+}
+@media (max-width: 699px) {
+  body {
+    grid-template: auto minmax(0, 1fr) auto/minmax(0, 1fr);
+    grid-template-areas: 'top' 'view' 'build';
+  }
+  header {
+    gap: 4px 14px;
+    padding: 6px 16px;
+  }
+  h1 {
+    font-size: 20px;
+  }
+  .stat b {
+    font-size: 16px;
+  }
+  #speed {
+    margin-left: 0;
+  }
+  nav {
+    flex-direction: row;
+    overflow-x: auto;
+    padding: 6px 16px;
+  }
+  nav button {
+    width: 158px;
+  }
+  main {
+    border-radius: 0;
+  }
+  #goal {
+    width: auto;
+    right: 12px;
+    padding: 8px 12px;
+  }
+  #goal ul {
+    display: none;
+  }
+  #goal.open ul {
+    display: block;
+  }
+  #tools button {
+    padding: 0 9px;
+    font-size: 14px;
+  }
+  #insp {
+    left: 12px;
+    width: auto;
+    top: auto;
+    bottom: 66px;
+    max-height: 60%;
+  }
+}

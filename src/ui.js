@@ -1,0 +1,573 @@
+'use strict';
+/* Interface, input and the main loop. */
+
+let ac,
+  mute = false;
+function sfx(n) {
+  if (mute) return;
+  try {
+    ac ||= new AudioContext();
+    n.forEach((f, i) => {
+      const o = ac.createOscillator(),
+        v = ac.createGain(),
+        t = ac.currentTime + i * 0.09;
+      o.type = 'triangle';
+      o.frequency.value = f;
+      v.gain.setValueAtTime(0.09, t);
+      v.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+      o.connect(v).connect(ac.destination);
+      o.start(t);
+      o.stop(t + 0.24);
+    });
+  } catch {}
+}
+let tt;
+function toast(m, ms = 3600) {
+  $('toast').textContent = m;
+  $('toast').classList.add('on');
+  clearTimeout(tt);
+  tt = setTimeout(() => $('toast').classList.remove('on'), ms);
+}
+function palette() {
+  const n = $('build');
+  n.innerHTML = Object.entries(D)
+    .filter(([k, d]) => d.s <= S.star + 1)
+    .map(
+      ([k, d]) =>
+        `<button data-t="${k}" title="${d.d}" ${d.s > S.star ? 'disabled' : ''} aria-pressed="${tool === k}"><canvas width="156" height="102"></canvas><span>${d.n}</span><small>${d.s > S.star ? `At ${d.s} stars` : money(d.c) + (d.cell ? ' each' : '')}</small></button>`,
+    )
+    .join('');
+  n.querySelectorAll('button').forEach((b) => {
+    const t = b.dataset.t,
+      c = b.firstChild.getContext('2d'),
+      d = D[t];
+    c.scale(3, 3);
+    if (t === 'lobby') {
+      box(c, 0, 0, 52, 34, '#f3ead7');
+      box(c, 0, 22, 52, 12, '#dcc7a2');
+      box(c, 0, 0, 52, 3, '#1f8a8c');
+      box(c, 8, 3, 6, 31, '#fff');
+      box(c, 38, 3, 6, 31, '#fff');
+      plantD(c, 26, 34, 1.2);
+    } else if (t === 'slab') {
+      box(c, 0, 0, 52, 34, '#c4d2d0');
+      box(c, 0, 28, 52, 6, '#3d4a52');
+      box(c, 10, 0, 4, 28, '#dbe5e2');
+      box(c, 38, 0, 4, 28, '#dbe5e2');
+    } else if (d.shaft) {
+      box(c, 0, 0, 52, 34, '#2e444e');
+      box(c, 14, 5, 24, 26, t === 'lift' ? '#f4f1ea' : '#f3a712', 2);
+      box(c, 17, 8, 18, 20, '#ffe9a8');
+      box(c, 25.4, 8, 1.2, 20, '#0004');
+    } else {
+      const k = Math.min(34 / 36, 1);
+      if (t === 'obs') {
+        c.translate(-8, 12);
+        c.scale(0.36, 0.62);
+      } else c.scale(k, k);
+      room(c, t, 0, d.w);
+    }
+  });
+}
+$('build').onclick = (e) => {
+  const b = e.target.closest('button');
+  if (b && !b.disabled) {
+    setTool(tool === b.dataset.t ? null : b.dataset.t);
+    if (tool) toast(D[tool].d);
+  }
+};
+function setTool(t) {
+  tool = t;
+  ghost = null;
+  if (t) sel = 0;
+  $('build')
+    .querySelectorAll('button')
+    .forEach((b) => b.setAttribute('aria-pressed', b.dataset.t === t));
+  cv.style.cursor = t ? 'crosshair' : 'grab';
+  tools();
+  ui();
+}
+const SP = [
+  [0, '❚❚', 'Pause'],
+  [1, '1×', 'Normal speed'],
+  [3, '3×', 'Triple speed'],
+  [8, '8×', 'Eight times speed'],
+];
+function speeds() {
+  $('speed').innerHTML = SP.map(
+    ([v, l, a]) => `<button data-v="${v}" aria-label="${a}" aria-pressed="${speed === v}">${l}</button>`,
+  ).join('');
+}
+$('speed').onclick = (e) => {
+  const b = e.target.closest('button');
+  if (b) {
+    speed = +b.dataset.v;
+    speeds();
+  }
+};
+function tools() {
+  $('tools').innerHTML = [
+    ['raze', 'Demolish', tool === 'raze'],
+    ['undo', 'Undo'],
+    ['mood', 'Mood', over === 'mood'],
+    ['out', '−'],
+    ['in', '+'],
+    ['menu', 'Menu'],
+  ]
+    .map(
+      ([k, l, p]) =>
+        `<button data-k="${k}" ${p === undefined ? '' : `aria-pressed="${p}"`} ${k === 'out' ? 'aria-label="Zoom out"' : k === 'in' ? 'aria-label="Zoom in"' : ''}>${l}</button>`,
+    )
+    .join('');
+}
+$('tools').onclick = (e) => {
+  const k = e.target.closest('button')?.dataset.k;
+  if (k === 'raze') setTool(tool === 'raze' ? null : 'raze');
+  if (k === 'undo') doUndo();
+  if (k === 'mood') {
+    over = over === 'mood' ? 'none' : 'mood';
+    tools();
+    if (over === 'mood') toast('Rooms show happiness out of 100. Lifts show average wait in game minutes.');
+  }
+  if (k === 'in') zoom(1.25);
+  if (k === 'out') zoom(0.8);
+  if (k === 'menu') menu();
+};
+const set = (i, v) => {
+  const e = $(i);
+  if (e.textContent !== v) e.textContent = v;
+};
+function ui() {
+  const h = hour(),
+    p = pop(),
+    a = appr(),
+    y = Object.entries(S.last)
+      .filter(([k]) => k !== 'Building')
+      .reduce((s, [, v]) => s + v, 0);
+  set('cash', money(S.cash));
+  set('net', S.hist.length ? (y > 0 ? '+' : '') + money(y) : '–');
+  set('pop', p.toLocaleString('en-US'));
+  set('appr', a + '%');
+  set('stars', '★'.repeat(S.star) + '☆'.repeat(5 - S.star));
+  $('stars').setAttribute('aria-label', S.star + ' of 5 stars');
+  set('day', `${DAYS[dayN() % 7]}, day ${dayN() + 1}`);
+  set(
+    'clock',
+    `${String(Math.floor(h)).padStart(2, 0)}:${String(Math.floor((h % 1) * 6) * 10).padStart(2, 0)}`,
+  );
+  const G = STAR[S.star + 1];
+  if (G) {
+    set('gh', `To reach ${S.star + 1} stars`);
+    const l = [[p >= G.pop, 'Population', `${p} / ${G.pop}`]];
+    if (G.app) l.push([a >= G.app, 'Approval', `${a}% / ${G.app}%`]);
+    if (G.has)
+      l.push([
+        list(G.has).some(reach),
+        D[G.has].n,
+        list(G.has).some(reach) ? 'Open' : list(G.has).length ? 'Not connected' : 'Needed',
+      ]);
+    l.push([!noPower(), 'Power', `${pw.use} / ${pw.cap}`]);
+    const s = l.map(([o, n, v]) => `<li class="${o ? 'ok' : ''}"><span>${n}</span>${v}</li>`).join('');
+    if ($('gl').dataset.s !== s) $('gl').innerHTML = $('gl').dataset.s = s;
+  } else {
+    set('gh', 'Five-star tower');
+    $('gl').innerHTML = `<li class="ok"><span>Power</span>${pw.use} / ${pw.cap}</li>`;
+  }
+  set('tip', advice());
+  inspect();
+}
+$('goal').onclick = () => $('goal').classList.toggle('open');
+let insKey = '';
+function inspect() {
+  const r = items.get(sel),
+    e = $('insp');
+  if (!r) {
+    e.hidden = true;
+    insKey = '';
+    return;
+  }
+  const d = D[r.t],
+    rows = [],
+    bt = [];
+  if (d.shaft) {
+    rows.push(
+      ['Floors', `${r.lo} to ${r.hi}`],
+      ['Cars', r.cars.length + ' of 8'],
+      ['Average wait', Math.round(r.waits) + ' min'],
+      ['Waiting now', Object.values(r.q).reduce((s, q) => s + q.u.length + q.d.length, 0)],
+    );
+    bt.push(
+      ['car+', `Add car, ${money(d.car)}`, r.cars.length > 7 || S.cash < d.car],
+      ['car-', 'Remove car', r.cars.length < 2],
+    );
+  } else {
+    rows.push(['Floor', r.f === 0 ? 'Street' : r.f]);
+    if (d.n0)
+      rows.push([
+        r.t === 'hotel' ? 'Guests' : 'Occupants',
+        r.n ? `${r.n} (${Math.min(r.in, r.n)} in)` : r.dirty ? 'Needs cleaning' : 'Vacant',
+      ]);
+    if (d.vis) rows.push(['Customers today', r.today || 0], ['Inside now', `${r.in} of ${d.seat}`]);
+    if (d.rent) rows.push(['Rent per day', money(d.rent * [0.8, 1, 1.25][r.price])]);
+    if (d.fee)
+      rows.push([
+        r.t === 'hotel' ? 'Per night' : 'Per customer',
+        money(d.fee * [0.8, 1, r.t === 'hotel' ? 1.35 : 1.3][r.price]),
+      ]);
+    if (d.up) rows.push(['Upkeep per day', money(d.up)]);
+    if (d.p) rows.push(['Power use', d.p]);
+    if (d.gives) rows.push(['Power supplied', d.gives]);
+    if (d.n0 || d.vis) rows.push(['Happiness', Math.round(eff(r)) + ' of 100']);
+  }
+  const w = d.n0 || d.vis ? why(r) : [],
+    h = `<header><h2>${d.n}</h2><button class="x" data-k="close" aria-label="Close">✕</button></header><dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>${w.map((t) => `<p class="warn" style="margin-top:6px;font-size:14px">${t}</p>`).join('')}${d.rent || d.fee ? `<div class="row" role="group" aria-label="Price">${['Low', 'Standard', 'High'].map((t, i) => `<button data-p="${i}" aria-pressed="${r.price === i}">${t}</button>`).join('')}</div>${d.rent ? '<div class="row"><button data-k="all">Use this price for every ' + d.n.toLowerCase() + '</button></div>' : ''}` : ''}${bt.length ? `<div class="row">${bt.map(([k, l, x]) => `<button data-k="${k}" ${x ? 'disabled' : ''}>${l}</button>`).join('')}</div>` : ''}`;
+  e.hidden = false;
+  if (h !== insKey) {
+    insKey = h;
+    const f =
+      e.contains(document.activeElement) &&
+      (document.activeElement.dataset.k || document.activeElement.dataset.p);
+    e.innerHTML = h;
+    if (f) e.querySelector(`[data-k="${f}"],[data-p="${f}"]`)?.focus();
+  }
+}
+$('insp').addEventListener('click', (e) => {
+  const b = e.target.closest('button'),
+    r = items.get(sel);
+  if (!b || !r) return;
+  const k = b.dataset.k;
+  if (b.dataset.p) r.price = +b.dataset.p;
+  if (k === 'all') for (const o of list(r.t)) o.price = r.price;
+  if (k === 'close') sel = 0;
+  if (k === 'car+' && S.cash >= D[r.t].car) {
+    book('Building', -D[r.t].car);
+    setCars(r, r.cars.length + 1);
+    sfx([330, 440]);
+  }
+  if (k === 'car-') setCars(r, r.cars.length - 1);
+  ui();
+});
+let wasSp = 1;
+function menu(mode) {
+  const e = $('dlg');
+  if (e.hidden) {
+    wasSp = speed;
+    speed = 0;
+    speeds();
+  }
+  const L = Object.entries(S.last);
+  e.innerHTML = `<header><h2>${mode === 'win' ? 'Five stars' : 'Menu'}</h2><button class="x" data-k="close" aria-label="Close">✕</button></header>${mode === 'win' ? `<p>${pop().toLocaleString('en-US')} people live, work and sleep in your tower. It took ${dayN() + 1} days. Keep building if you like.</p>` : ''}
+ <h3>Yesterday’s books</h3>${L.length ? `<dl>${L.map(([k, v]) => `<dt>${k}</dt><dd>${money(v)}</dd>`).join('')}</dl>` : '<p>The first day’s accounts close at midnight.</p>'}
+ <h3 style="margin-top:14px">How it works</h3><p>Pick something to build, then click or drag. Drag across several floors to fill them. With nothing selected, drag to look around and click any room for its details.</p><p>Waiting for lifts is what upsets people most. Keep homes and hotel rooms three cells away from cafés, shops and plants. City taxes take a bigger share of rent as your rating rises, and building costs climb with height. Tenants leave after two bad days.</p><p>Keys: space pauses, 1 to 4 set speed, arrows pan, + and − zoom, Ctrl+Z undoes, Esc cancels. On touch, use two fingers to pan and zoom while building.</p>
+ <h3 style="margin-top:14px">Your game</h3><p>It saves in this browser every night. Copy the code below to move it to another device or keep a backup.</p><textarea id="code" aria-label="Save code" spellcheck="false"></textarea><div class="row"><button data-k="copy">Copy save code</button><button data-k="load">Load pasted code</button><button data-k="mute">Sound: ${mute ? 'off' : 'on'}</button><button data-k="new">New tower</button></div>`;
+  $('code').value = btoa(JSON.stringify(dump()));
+  e.hidden = false;
+  e.querySelector('button').focus();
+}
+const shut = () => {
+  if (!$('dlg').hidden) {
+    $('dlg').hidden = true;
+    speed = wasSp;
+    speeds();
+    cv.focus();
+  }
+};
+$('dlg').addEventListener('click', async (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const k = b.dataset.k;
+  if (k === 'close') shut();
+  if (k === 'copy') {
+    try {
+      await navigator.clipboard.writeText($('code').value);
+      toast('Save code copied.');
+    } catch {
+      $('code').select();
+      toast('Press Ctrl+C to copy the selected code.');
+    }
+  }
+  if (k === 'mute') {
+    mute = !mute;
+    b.textContent = 'Sound: ' + (mute ? 'off' : 'on');
+  }
+  if (k === 'load') {
+    const old = dump();
+    try {
+      load(JSON.parse(atob($('code').value.trim())));
+      home();
+      shut();
+      toast('Tower loaded.');
+    } catch {
+      load(old);
+      toast('That code could not be read.');
+    }
+    ui();
+  }
+  if (k === 'new') {
+    if (b.dataset.sure) {
+      starter();
+      home();
+      save();
+      shut();
+      ui();
+    } else {
+      b.dataset.sure = 1;
+      b.textContent = 'Erase this tower and start again?';
+    }
+  }
+});
+
+/* ---------- camera and pointer ---------- */
+function size() {
+  dpr = Math.min(devicePixelRatio || 1, 2);
+  vw = cv.clientWidth;
+  vh = cv.clientHeight;
+  cv.width = vw * dpr;
+  cv.height = vh * dpr;
+  bound();
+}
+function bound() {
+  cam.z = clamp(cam.z, 0.35, 3.5);
+  cam.x = clamp(cam.x, -100, W * CW + 100);
+  cam.y = clamp(cam.y, -(HI + 3) * FH, -LO * FH);
+}
+function home() {
+  let t = 3;
+  for (let f = HI; f > 0; f--)
+    if (built[row(f)].some((v) => v)) {
+      t = f;
+      break;
+    }
+  cam.z = vw < 600 ? 1.05 : clamp(vw / 560, 1.2, 1.9);
+  cam.x = (W * CW) / 2;
+  cam.y = -Math.min(t, vh / FH / cam.z / 2 - 1.6) * FH - (vw < 600 ? 20 : 0);
+  cam.y = Math.min(cam.y, -(vh / 2 - (vw < 600 ? 130 : 70)) / cam.z);
+  bound();
+}
+function zoom(k, x = vw / 2, y = vh / 2) {
+  const wxx = (x - vw / 2) / cam.z + cam.x,
+    wyy = (y - vh / 2) / cam.z + cam.y;
+  cam.z = clamp(cam.z * k, 0.35, 3.5);
+  cam.x = wxx - (x - vw / 2) / cam.z;
+  cam.y = wyy - (y - vh / 2) / cam.z;
+  bound();
+}
+const cell = (e) => {
+  const b = cv.getBoundingClientRect(),
+    x = ((e.clientX - b.left - vw / 2) / cam.z + cam.x) / CW,
+    y = (e.clientY - b.top - vh / 2) / cam.z + cam.y;
+  return { x, cx: clamp(Math.floor(x), 0, W - 1), f: clamp(Math.floor(-y / FH), LO, HI) };
+};
+const pts = new Map();
+let drag = null,
+  pinch = null;
+cv.onpointerdown = (e) => {
+  cv.setPointerCapture(e.pointerId);
+  pts.set(e.pointerId, e);
+  if (pts.size === 2) {
+    const [a, b] = [...pts.values()];
+    pinch = {
+      d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+      x: (a.clientX + b.clientX) / 2,
+      y: (a.clientY + b.clientY) / 2,
+    };
+    drag = null;
+    ghost = null;
+    return;
+  }
+  const c = cell(e);
+  drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, m: 0, build: tool && e.button === 0 };
+  if (drag.build) ghost = { x0: c.x, x1: c.x, cx0: c.cx, cx1: c.cx, f0: c.f, f1: c.f };
+};
+cv.onpointermove = (e) => {
+  if (pts.has(e.pointerId)) pts.set(e.pointerId, e);
+  const c = cell(e);
+  if (pinch && pts.size === 2) {
+    const [a, b] = [...pts.values()],
+      r = cv.getBoundingClientRect(),
+      d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+      x = (a.clientX + b.clientX) / 2,
+      y = (a.clientY + b.clientY) / 2;
+    cam.x -= (x - pinch.x) / cam.z;
+    cam.y -= (y - pinch.y) / cam.z;
+    zoom(d / pinch.d, x - r.left, y - r.top);
+    pinch = { d, x, y };
+    return;
+  }
+  if (drag && !drag.build) {
+    drag.m = Math.max(drag.m, Math.hypot(e.clientX - drag.x, e.clientY - drag.y));
+    if (drag.m > 4) {
+      cam.x = drag.cx - (e.clientX - drag.x) / cam.z;
+      cam.y = drag.cy - (e.clientY - drag.y) / cam.z;
+      bound();
+    }
+    return;
+  }
+  if (tool) {
+    if (drag && ghost) {
+      ghost.x1 = c.x;
+      ghost.cx1 = c.cx;
+      ghost.f1 = c.f;
+    } else ghost = { x0: c.x, x1: c.x, cx0: c.cx, cx1: c.cx, f0: c.f, f1: c.f };
+  }
+};
+cv.onpointerup = (e) => {
+  pts.delete(e.pointerId);
+  if (pinch) {
+    if (!pts.size) pinch = null;
+    return;
+  }
+  if (!drag) return;
+  const c = cell(e);
+  if (drag.build && ghost) {
+    if (tool === 'raze') demolish(c.f, c.cx);
+    else commit(plan(tool, ghost));
+    ghost = null;
+  } else if (!drag.build && drag.m <= 4 && e.button === 0) {
+    const r = items.get(O(c.f, c.cx));
+    sel = r && r.id !== sel && r.t !== 'stairs' ? r.id : 0;
+    ui();
+  }
+  drag = null;
+};
+cv.onpointercancel = (e) => {
+  pts.delete(e.pointerId);
+  drag = pinch = ghost = null;
+};
+cv.onpointerleave = () => {
+  if (!drag) ghost = null;
+};
+cv.oncontextmenu = (e) => e.preventDefault();
+cv.addEventListener(
+  'wheel',
+  (e) => {
+    e.preventDefault();
+    const b = cv.getBoundingClientRect();
+    if (e.ctrlKey || e.metaKey) zoom(Math.exp(-e.deltaY * 0.01), e.clientX - b.left, e.clientY - b.top);
+    else {
+      cam.x += e.deltaX / cam.z;
+      cam.y += e.deltaY / cam.z;
+      bound();
+    }
+  },
+  { passive: false },
+);
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if (!$('dlg').hidden) shut();
+    else if (tool) setTool(null);
+    else {
+      sel = 0;
+      ui();
+    }
+    return;
+  }
+  if (/TEXTAREA/.test(e.target.tagName) || !$('dlg').hidden) return;
+  const k = e.key;
+  if ((e.ctrlKey || e.metaKey) && k === 'z') {
+    e.preventDefault();
+    doUndo();
+  } else if (e.ctrlKey || e.metaKey) return;
+  else if (k === ' ' && e.target.tagName !== 'BUTTON') {
+    e.preventDefault();
+    if (speed) {
+      wasSp = speed;
+      speed = 0;
+    } else speed = wasSp || 1;
+    speeds();
+  } else if ('1234'.includes(k)) {
+    speed = SP[k - 1][0];
+    speeds();
+  } else if (k === '+' || k === '=') zoom(1.25);
+  else if (k === '-') zoom(0.8);
+  else {
+    const m = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
+    if (m && e.target.closest('nav') === null) {
+      cam.x += (m[0] * 40) / cam.z;
+      cam.y += (m[1] * 40) / cam.z;
+      bound();
+    }
+  }
+});
+
+/* ---------- run ---------- */
+let last = 0,
+  uiT = 0;
+function loop(t) {
+  const dt = Math.min(0.05, (t - last) / 1000 || 0);
+  last = t;
+  if (speed) {
+    let m = dt * 11 * speed * (hour() < 5.5 || hour() > 23.5 ? 3 : 1);
+    while (m > 0) {
+      const s = Math.min(0.6, m);
+      step(s);
+      m -= s;
+    }
+  }
+  draw();
+  if (t - uiT > 300) {
+    uiT = t;
+    ui();
+  }
+  requestAnimationFrame(loop);
+}
+function start() {
+  size();
+  let ok = false;
+  try {
+    const o = JSON.parse(localStorage.getItem(KEY));
+    if (o) {
+      load(o);
+      ok = true;
+    }
+  } catch {}
+  if (!ok) starter();
+  speeds();
+  tools();
+  home();
+  setTool(null);
+  const ro = new ResizeObserver(size);
+  ro.observe(cv);
+  requestAnimationFrame(loop);
+  addEventListener('visibilitychange', () => {
+    if (document.hidden) save();
+  });
+}
+window.storeys = {
+  step,
+  plan,
+  commit,
+  check,
+  list,
+  pop,
+  appr,
+  mk,
+  dump,
+  load,
+  starter,
+  route,
+  get S() {
+    return S;
+  },
+  get items() {
+    return items;
+  },
+  get agents() {
+    return agents;
+  },
+  get pw() {
+    return pw;
+  },
+  setCars,
+  book,
+  cam,
+  set speed(v) {
+    speed = v;
+  },
+  draw,
+  ui,
+  eff,
+  home,
+  built: (f, x) => B(f, x),
+};
+start();

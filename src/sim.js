@@ -1,0 +1,1350 @@
+'use strict';
+/* Simulation: catalogue, state, routing, people, lifts, schedules, economy, building rules, saves. */
+const $ = (i) => document.getElementById(i),
+  R = Math.random,
+  rnd = (a, b) => a + R() * (b - a),
+  pick = (a) => a[(R() * a.length) | 0],
+  clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const W = 60,
+  LO = -5,
+  HI = 40,
+  CW = 12,
+  FH = 36,
+  SLAB = 500,
+  LOBBY = 1000,
+  GRID = 70;
+
+/* ---------- catalogue: w cells, c cost, s star, p power, up upkeep per day ---------- */
+const D = {
+  lobby: { n: 'Lobby', c: LOBBY, s: 1, cell: 2, d: 'Street-level floor. Holds up everything above it.' },
+  slab: { n: 'Bare floor', c: SLAB, s: 1, cell: 1, d: 'Connects rooms and supports the next storey.' },
+  stairs: {
+    n: 'Stairs',
+    w: 3,
+    c: 8000,
+    s: 1,
+    d: 'Link one floor to the next. People will climb a flight or two.',
+  },
+  lift: {
+    n: 'Lift',
+    w: 3,
+    c: 40000,
+    s: 1,
+    shaft: 1,
+    span: 22,
+    cap: 12,
+    v: 0.5,
+    car: 25000,
+    d: 'Drag up or down to set its reach. Start on an existing shaft to extend it.',
+  },
+  office: {
+    n: 'Office',
+    w: 6,
+    c: 40000,
+    s: 1,
+    p: 3,
+    rent: 7000,
+    n0: 8,
+    fmin: 1,
+    d: '8 staff, weekdays 9 to 5. They all arrive at once.',
+  },
+  apt: {
+    n: 'Apartment',
+    w: 6,
+    c: 50000,
+    s: 1,
+    p: 2,
+    rent: 6500,
+    n0: 4,
+    fmin: 1,
+    quiet: 1,
+    d: '4 residents. Dislikes noisy neighbours.',
+  },
+  cafe: {
+    n: 'Café',
+    w: 5,
+    c: 45000,
+    s: 1,
+    p: 3,
+    up: 1500,
+    open: [7, 20],
+    seat: 14,
+    fee: 400,
+    vis: 11,
+    food: 1,
+    loud: 1,
+    d: 'Lunch for workers, plus walk-in trade.',
+  },
+  plant: {
+    n: 'Power plant',
+    w: 8,
+    c: 90000,
+    s: 2,
+    up: 2500,
+    gives: 150,
+    fmax: -1,
+    fmin: LO,
+    loud: 1,
+    d: 'Basement only. Adds 150 units of power.',
+  },
+  hotel: {
+    n: 'Hotel room',
+    w: 3,
+    c: 26000,
+    s: 2,
+    p: 1,
+    n0: 2,
+    fee: 6500,
+    fmin: 1,
+    quiet: 1,
+    d: 'Pays per night. Must be cleaned between guests.',
+  },
+  laundry: {
+    n: 'Housekeeping',
+    w: 5,
+    c: 60000,
+    s: 2,
+    p: 3,
+    up: 2000,
+    fmin: LO,
+    d: 'Three cleaners, good for about 15 hotel rooms.',
+  },
+  shop: {
+    n: 'Shop',
+    w: 7,
+    c: 90000,
+    s: 2,
+    p: 4,
+    up: 1500,
+    open: [9, 20],
+    seat: 16,
+    fee: 650,
+    vis: 20,
+    loud: 1,
+    d: 'Busiest at weekends.',
+  },
+  rest: {
+    n: 'Restaurant',
+    w: 9,
+    c: 120000,
+    s: 2,
+    p: 5,
+    up: 3000,
+    open: [11, 23],
+    seat: 26,
+    fee: 700,
+    vis: 20,
+    food: 1,
+    loud: 1,
+    d: 'Evening diners from the street and the hotel.',
+  },
+  garden: {
+    n: 'Winter garden',
+    w: 8,
+    c: 70000,
+    s: 3,
+    p: 2,
+    up: 800,
+    fmin: 1,
+    d: 'Lifts the mood of rooms within two floors.',
+  },
+  cinema: {
+    n: 'Cinema',
+    w: 14,
+    c: 320000,
+    s: 3,
+    p: 10,
+    up: 6000,
+    open: [13, 24],
+    seat: 70,
+    fee: 600,
+    vis: 48,
+    loud: 1,
+    d: 'Two big crowds a day. Give it lifts.',
+  },
+  express: {
+    n: 'Express lift',
+    w: 3,
+    c: 150000,
+    s: 3,
+    shaft: 1,
+    span: 99,
+    cap: 24,
+    v: 1.3,
+    car: 60000,
+    d: 'Fast. Stops at the street, basements and every 10th floor.',
+  },
+  metro: {
+    n: 'Metro station',
+    w: 16,
+    c: 900000,
+    s: 3,
+    p: 8,
+    up: 4000,
+    fmax: -1,
+    fmin: LO,
+    uniq: 1,
+    d: 'Basement only. 40% more visitors.',
+  },
+  obs: {
+    n: 'Observatory',
+    w: 16,
+    c: 4000000,
+    s: 4,
+    p: 12,
+    up: 8000,
+    open: [10, 23],
+    seat: 90,
+    fee: 900,
+    vis: 80,
+    fmin: 20,
+    uniq: 1,
+    d: 'Floor 20 or higher, with nothing above. Needed for five stars.',
+  },
+};
+const STAR = [
+  0,
+  {},
+  { pop: 80 },
+  { pop: 250, app: 55 },
+  { pop: 550, app: 60, has: 'metro' },
+  { pop: 1000, app: 65, has: 'obs' },
+];
+const TAX = [0, 0, 0.1, 0.2, 0.3, 0.35]; // share of rent, by star rating
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/* ---------- state ---------- */
+let S,
+  built,
+  occ,
+  items,
+  agents,
+  ev,
+  nid,
+  segs,
+  segAt,
+  routes,
+  undo,
+  sel = 0,
+  tool = null,
+  over = 'none',
+  dirty = true,
+  cam = { x: 0, y: 0, z: 1.4 },
+  speed = 1,
+  dayWx = 'clear',
+  popup = [];
+const row = (f) => f - LO,
+  B = (f, x) => (x < 0 || x >= W || f < LO || f > HI ? 0 : built[row(f)][x]),
+  O = (f, x) => (x < 0 || x >= W || f < LO || f > HI ? 0 : occ[row(f)][x]);
+const list = (t) => [...items.values()].filter((r) => r.t === t),
+  hour = () => (S.T % 1440) / 60,
+  dayN = () => Math.floor(S.T / 1440),
+  wkend = () => dayN() % 7 > 4;
+const isOpen = (r) => {
+  const o = D[r.t].open;
+  return !o || (hour() >= o[0] && hour() < o[1]);
+};
+const money = (n) =>
+  (n < 0 ? '−$' : '$') +
+  (Math.abs(n) >= 1e6
+    ? (Math.abs(n) / 1e6).toFixed(2) + 'M'
+    : Math.round(Math.abs(n)).toLocaleString('en-US'));
+function book(k, v) {
+  S.cash += v;
+  S.led[k] = (S.led[k] || 0) + v;
+}
+
+function blank() {
+  S = { T: 6 * 60 + 30, cash: 420000, star: 1, led: {}, last: {}, hist: [], won: 0 };
+  built = [];
+  occ = [];
+  for (let i = LO; i <= HI; i++) {
+    built.push(new Uint8Array(W));
+    occ.push(new Int32Array(W));
+  }
+  items = new Map();
+  agents = [];
+  ev = new Map();
+  nid = 1;
+  undo = [];
+  popup = [];
+  sel = 0;
+  dirty = true;
+}
+function fill(r, v) {
+  for (let f = r.lo ?? r.f; f <= (r.hi ?? r.f); f++)
+    for (let x = r.x; x < r.x + r.w; x++) {
+      occ[row(f)][x] = v;
+      if (v && !built[row(f)][x]) built[row(f)][x] = f ? 1 : 2;
+    }
+  if (v && r.t === 'stairs') for (let x = r.x; x < r.x + 3; x++) built[row(r.f + 1)][x] ||= 1;
+  dirty = true;
+}
+function mk(t, f, x, o = {}) {
+  const d = D[t],
+    r = { id: nid++, t, f, x, w: d.w, mood: 75, price: 1, n: 0, in: 0, bad: 0, ...o };
+  if (d.shaft) {
+    r.cars = [];
+    r.q = {};
+    r.waits = 0;
+    setCars(r, o.nc || 1);
+  }
+  items.set(r.id, r);
+  fill(r, r.id);
+  return r;
+}
+function setCars(r, n) {
+  while (r.cars.length < n)
+    r.cars.push({ y: clamp(0, r.lo, r.hi), dir: 1, load: [], door: 0, tg: null, off: 0 });
+  while (r.cars.length > n) {
+    const c = r.cars.pop();
+    c.load.forEach((a) => {
+      a.f = Math.round(c.y);
+      reroute(a);
+    });
+  }
+}
+const stops = (r, f) => f >= r.lo && f <= r.hi && (r.t === 'lift' || f <= 0 || f % 10 === 0);
+
+/* ---------- walking graph ---------- */
+function graph() {
+  dirty = false;
+  segs = [];
+  segAt = [];
+  routes = new Map();
+  for (let f = LO; f <= HI; f++) {
+    const a = new Int16Array(W).fill(-1);
+    segAt.push(a);
+    let c = null;
+    for (let x = 0; x < W; x++) {
+      if (f === 0 || B(f, x)) {
+        if (!c) {
+          c = { i: segs.length, f, tr: [] };
+          segs.push(c);
+        }
+        a[x] = c.i;
+      } else c = null;
+    }
+  }
+  for (const r of items.values()) {
+    if (D[r.t].shaft)
+      for (let f = r.lo; f <= r.hi; f++) {
+        if (stops(r, f)) segs[segAt[row(f)][r.x]]?.tr.push([r, f]);
+      }
+    else if (r.t === 'stairs') for (const f of [r.f, r.f + 1]) segs[segAt[row(f)][r.x + 1]]?.tr.push([r, f]);
+  }
+}
+const seg = (f, x) => (f === 0 ? segAt[row(0)][0] : (segAt[row(f)]?.[clamp(Math.floor(x), 0, W - 1)] ?? -1));
+function route(f1, x1, f2, x2) {
+  if (dirty) graph();
+  const a = seg(f1, x1),
+    b = seg(f2, x2);
+  if (a < 0 || b < 0) return null;
+  if (a === b) return [];
+  const k = a * 4096 + b;
+  if (routes.has(k)) return routes.get(k);
+  const n = segs.length,
+    ds = new Float64Array(n).fill(1e9),
+    pv = new Array(n),
+    done = new Uint8Array(n);
+  ds[a] = 0;
+  for (;;) {
+    let u = -1;
+    for (let i = 0; i < n; i++) if (!done[i] && ds[i] < 1e9 && (u < 0 || ds[i] < ds[u])) u = i;
+    if (u < 0 || u === b) break;
+    done[u] = 1;
+    for (const [r, f] of segs[u].tr) {
+      const go = (g, c) => {
+        const v = segAt[row(g)][r.x + 1];
+        if (v >= 0 && ds[u] + c < ds[v]) {
+          ds[v] = ds[u] + c;
+          pv[v] = [u, { r, from: f, to: g }];
+        }
+      };
+      if (r.t === 'stairs') go(f === r.f ? f + 1 : r.f, 10);
+      else {
+        const q = r.q[f],
+          l = q ? q.u.length + q.d.length : 0,
+          base = 14 + (l * 1.6) / r.cars.length;
+        for (let g = r.lo; g <= r.hi; g++) if (g !== f && stops(r, g)) go(g, base + Math.abs(g - f) * 0.5);
+      }
+    }
+  }
+  let p = null;
+  if (ds[b] < 1e9) {
+    p = [];
+    for (let u = b; u !== a; u = pv[u][0]) p.unshift(pv[u][1]);
+  }
+  routes.set(k, p);
+  return p;
+}
+/* Of the lifts that make the same hop, take the one with the best mix of queue, reputation and walk. */
+function bestLift(a, p) {
+  if (!D[p.r.t].shaft || !items.has(p.r.id)) return p;
+  const s1 = seg(p.from, p.r.x + 1),
+    s2 = seg(p.to, p.r.x + 1);
+  let best = p.r,
+    low = 1e9;
+  for (const r of items.values()) {
+    const d = D[r.t];
+    if (!d.shaft || !stops(r, p.from) || !stops(r, p.to)) continue;
+    if (seg(p.from, r.x + 1) !== s1 || seg(p.to, r.x + 1) !== s2) continue;
+    const q = r.q[p.from],
+      n = q ? q[p.to > p.from ? 'u' : 'd'].length : 0;
+    const score =
+      (n / (r.cars.length * d.cap)) * 40 +
+      r.waits * 0.08 +
+      Math.abs(r.x + 1.5 - a.x) * 0.7 +
+      Math.abs(p.to - p.from) / d.v / 2;
+    if (score < low) {
+      low = score;
+      best = r;
+    }
+  }
+  return { r: best, from: p.from, to: p.to };
+}
+const reach = (r) => !!route(0, 0, r.f, r.x + 1);
+
+/* ---------- people ---------- */
+const COL = ['#e4572e', '#2e86ab', '#f3a712', '#7a4fa3', '#3c9d6b', '#d94f86', '#34506b', '#f4f1ea'],
+  SKIN = ['#f1c9a5', '#d9a273', '#a86b43', '#6f4430'];
+function trip(f, x, tf, tx, rate, done, look) {
+  const a = {
+    f,
+    x,
+    y: f,
+    tf,
+    tx,
+    rate,
+    done,
+    wait: 0,
+    st: 'walk',
+    i: 0,
+    col: look || pick(COL),
+    sk: pick(SKIN),
+    v: rnd(0.75, 1.05),
+    ph: R() * 9,
+  };
+  a.path = route(f, x, tf, tx);
+  if (!a.path) {
+    if (rate && rate.mood) rate.mood = Math.max(0, rate.mood - 3);
+    done(false);
+    return;
+  }
+  agents.push(a);
+}
+function reroute(a) {
+  a.st = 'walk';
+  a.car = null;
+  a.i = 0;
+  a.chosen = -1;
+  a.path = route(a.f, a.x, a.tf, a.tx);
+  if (!a.path) {
+    a.dead = 1;
+    a.done(false);
+  }
+}
+function finish(a, ok) {
+  a.dead = 1;
+  const r = a.rate;
+  if (r && items.has(r.id)) r.mood = r.mood * 0.9 + 0.1 * clamp(108 - a.wait * 1.15, 0, 100);
+  a.done(ok);
+}
+function stepAgent(a, dt) {
+  if (a.st === 'walk') {
+    let p = a.path[a.i];
+    if (p && !items.has(p.r.id)) return reroute(a);
+    if (p && a.chosen !== a.i) {
+      if (dirty) graph();
+      a.path = a.path.slice();
+      p = a.path[a.i] = bestLift(a, p);
+      a.chosen = a.i;
+    }
+    const gx = p ? p.r.x + (p.r.t === 'stairs' ? (p.to > p.from ? 0.4 : 2.6) : 1.5) : a.tx,
+      d = gx - a.x,
+      s = a.v * dt;
+    if (Math.abs(d) <= s) {
+      a.x = gx;
+      if (!p) return finish(a, true);
+      if (p.r.t === 'stairs') {
+        a.st = 'stair';
+        a.p = 0;
+      } else {
+        if (!stops(p.r, p.to) || !stops(p.r, p.from)) return reroute(a);
+        a.st = 'wait';
+        a.w0 = 0;
+        const q = (p.r.q[p.from] ||= { u: [], d: [] });
+        (p.to > p.from ? q.u : q.d).push(a);
+      }
+    } else {
+      a.x += Math.sign(d) * s;
+      a.face = Math.sign(d);
+    }
+  } else if (a.st === 'stair') {
+    const p = a.path[a.i];
+    if (!items.has(p.r.id)) return reroute(a);
+    a.p += dt / 5;
+    const u = p.to > p.from,
+      k = Math.min(1, a.p);
+    a.y = p.from + (p.to - p.from) * k;
+    a.x = p.r.x + (u ? 0.4 + 2.2 * k : 2.6 - 2.2 * k);
+    a.face = u ? 1 : -1;
+    if (k >= 1) {
+      a.f = a.y = p.to;
+      a.i++;
+      a.st = 'walk';
+    }
+  } else if (a.st === 'wait') {
+    a.wait += dt;
+    a.w0 += dt;
+    const p = a.path[a.i];
+    if (!items.has(p.r.id) || !stops(p.r, a.f)) return reroute(a);
+    if (a.w0 > 150) {
+      const q = p.r.q[a.f],
+        l = p.to > p.from ? q.u : q.d;
+      l.splice(l.indexOf(a), 1);
+      if (a.rate) a.rate.mood = Math.max(0, a.rate.mood - 5);
+      a.dead = 1;
+      a.done(false);
+    }
+  } else if (a.st === 'ride') {
+    a.wait += dt * 0.15;
+  }
+}
+/* collective control: sweep one way, then the other */
+function stepCar(r, c, dt) {
+  if (c.off > 0) {
+    c.off -= dt;
+    return;
+  }
+  if (c.door > 0) {
+    c.door -= dt;
+    return;
+  }
+  const room = D[r.t].cap - c.load.length;
+  let up = 1e9,
+    dn = -1e9,
+    upT = -1e9,
+    dnT = 1e9; /* nearest same-way stop, farthest opposite call */
+  for (const a of c.load) {
+    const t = a.path[a.i].to;
+    if (t >= c.y) up = Math.min(up, t);
+    if (t <= c.y) dn = Math.max(dn, t);
+  }
+  if (room > 0)
+    for (const k in r.q) {
+      const q = r.q[k],
+        f = +k;
+      if (!q.u.length && !q.d.length) continue;
+      if (!c.load.length) {
+        const n = q.u.length + q.d.length;
+        let claimed = 0;
+        for (const o of r.cars)
+          if (
+            o !== c &&
+            o.off <= 0 &&
+            (o.tg === f || (o.door > 0 && Math.abs(o.y - f) < 0.1)) &&
+            Math.abs(o.y - f) <= Math.abs(c.y - f)
+          )
+            claimed++;
+        if (claimed * D[r.t].cap >= n) continue;
+      }
+      if (q.u.length && f >= c.y) up = Math.min(up, f);
+      if (q.d.length && f <= c.y) dn = Math.max(dn, f);
+      if (q.d.length && f >= c.y) upT = Math.max(upT, f);
+      if (q.u.length && f <= c.y) dnT = Math.min(dnT, f);
+    }
+  const hasUp = up < 1e9 || upT > -1e9,
+    hasDn = dn > -1e9 || dnT < 1e9;
+  let t = null;
+  if (c.dir > 0 && !hasUp && hasDn) c.dir = -1;
+  else if (c.dir < 0 && !hasDn && hasUp) c.dir = 1;
+  if (c.dir > 0 && hasUp) t = up < 1e9 ? up : upT;
+  else if (c.dir < 0 && hasDn) t = dn > -1e9 ? dn : dnT;
+  c.tg = t;
+  if (t === null) {
+    const i = r.cars.indexOf(c),
+      h =
+        i % 2 === 0
+          ? clamp(0, r.lo, r.hi)
+          : Math.round(r.lo + ((r.hi - r.lo) * (i + 1)) / (r.cars.length + 1)),
+      d = h - c.y;
+    if (Math.abs(d) > 0.02) c.y += Math.sign(d) * Math.min(Math.abs(d), D[r.t].v * dt);
+    return;
+  }
+  const d = t - c.y,
+    s = D[r.t].v * dt;
+  if (Math.abs(d) > s) {
+    c.y += Math.sign(d) * s;
+    return;
+  }
+  c.y = t;
+  let n = 0;
+  c.load = c.load.filter((a) => {
+    if (a.path[a.i].to !== t) return true;
+    a.f = a.y = t;
+    a.x = r.x + 1.5;
+    a.i++;
+    a.st = 'walk';
+    a.car = null;
+    n++;
+    return false;
+  });
+  const q = r.q[t];
+  if (q) {
+    if (!c.load.length) {
+      const ahead = c.dir > 0 ? q.u : q.d;
+      if (!ahead.length && (c.dir > 0 ? q.d : q.u).length) c.dir = -c.dir;
+    }
+    const l = c.dir > 0 ? q.u : q.d;
+    while (l.length && c.load.length < D[r.t].cap) {
+      const a = l.shift();
+      a.st = 'ride';
+      a.car = c;
+      c.load.push(a);
+      r.waits = r.waits * 0.96 + a.w0 * 0.04;
+      n++;
+    }
+  }
+  c.door = 1.2 + n * 0.1;
+}
+
+/* ---------- schedules ---------- */
+const at = (t, fn) => {
+  const k = Math.max(Math.floor(t), Math.floor(S.T) + 1);
+  (ev.get(k) || ev.set(k, []).get(k)).push(fn);
+};
+const live = (r) => items.has(r.id),
+  mid = (r) => r.x + rnd(0.8, r.w - 0.8);
+function door() {
+  const m = list('metro')[0];
+  if (m && R() < 0.5 && reach(m)) return [m.f, mid(m)];
+  return [0, R() < 0.5 ? -9 : W + 9];
+}
+const fromStreet = (r, done) => {
+    const [f, x] = door();
+    trip(f, x, r.f, mid(r), r, done);
+  },
+  toStreet = (r, done = () => {}, rate = r) => {
+    const [f, x] = door();
+    trip(r.f, mid(r), f, x, rate, done);
+  };
+function visit(r, v, ok) {
+  /* arrives at venue v, spends, then ok() */ if (live(v) && isOpen(v) && v.in < D[v.t].seat) {
+    v.in++;
+    book('Shops, food and leisure', D[v.t].fee * [0.8, 1, 1.3][v.price]);
+    v.today = (v.today || 0) + 1;
+    at(S.T + rnd(28, 60), () => {
+      v.in = Math.max(0, v.in - 1);
+      ok();
+    });
+  } else at(S.T + 3, ok);
+}
+function venue(food) {
+  const l = [...items.values()].filter(
+    (v) =>
+      D[v.t].fee && v.t !== 'hotel' && !!D[v.t].food === food && isOpen(v) && v.in < D[v.t].seat && reach(v),
+  );
+  return l.length ? pick(l) : null;
+}
+function errand(r, food) {
+  if (!live(r) || r.in < 1) return;
+  const v = venue(food);
+  if (!v) {
+    if (food) r.hungry = Math.min(12, (r.hungry || 0) + 2);
+    return;
+  }
+  if (food) r.hungry = Math.max(0, (r.hungry || 0) - 3);
+  r.in--;
+  trip(r.f, mid(r), v.f, mid(v), r, (ok) => {
+    const back = () => {
+      if (!live(r)) return;
+      const o = live(v) ? v : r;
+      trip(o.f, mid(o), r.f, mid(r), r, () => {
+        if (live(r) && r.n) r.in++;
+      });
+    };
+    ok ? visit(r, v, back) : back();
+  });
+}
+const leave = (r) => {
+    if (live(r) && r.in > 0) {
+      r.in--;
+      toStreet(r);
+    }
+  },
+  enter = (r) => {
+    if (live(r) && r.n)
+      fromStreet(r, (ok) => {
+        if (ok && live(r) && r.n && r.in < r.n) r.in++;
+      });
+  };
+function sched(r, z) {
+  const h = (v) => z + v * 60,
+    add = (v, fn) => {
+      if (h(v) > S.T) at(h(v), fn);
+    },
+    d = D[r.t],
+    we = Math.floor(z / 1440) % 7 > 4;
+  if (r.t === 'office' && r.n && !we)
+    for (let i = 0; i < 8; i++) {
+      add(rnd(7.3, 9.6), () => enter(r));
+      if (R() < 0.55) add(rnd(11.6, 13.6), () => errand(r, true));
+      add(rnd(16.8, 18.8), () => leave(r));
+      add(19.6 + i * 0.02, () => leave(r));
+    }
+  if (r.t === 'apt' && r.n) {
+    for (let i = 0; i < (we ? 1 : 3); i++) {
+      add(rnd(6.8, 9.2), () => leave(r));
+      add(rnd(16.2, 19.2), () => enter(r));
+    }
+    add(rnd(10, 17), () => errand(r, R() < 0.3));
+    if (R() < 0.5) add(rnd(18.5, 20.5), () => errand(r, true));
+    add(22.5, () => {
+      r.in = r.n;
+    });
+  }
+  if (r.t === 'hotel') {
+    if (r.n) {
+      for (let i = 0; i < r.n; i++) add(rnd(8, 10.4), () => leave(r));
+      add(10.6, () => {
+        if (r.n) {
+          r.n = 0;
+          r.in = 0;
+          r.dirty = 1;
+        }
+      });
+    }
+    add(rnd(15.5, 20.5), () => {
+      if (!live(r) || r.dirty || r.n || noPower() || !reach(r)) return;
+      if (R() > [0.98, 0.88, 0.62][r.price] * (0.55 + eff(r) / 180) * (S.conf ? 1.3 : 1)) return;
+      r.n = 1 + (R() < 0.6);
+      for (let i = 0; i < r.n; i++) {
+        enter(r);
+        if (R() < 0.55) add(rnd(19.5, 21.5), () => errand(r, true));
+      }
+      book('Hotel nights', d.fee * [0.8, 1, 1.35][r.price]);
+    });
+  }
+  if (d.vis) {
+    const same = list(r.t).length,
+      n = Math.round(
+        (d.vis *
+          (0.6 + 0.22 * S.star) *
+          (list('metro').length ? 1.4 : 1) *
+          (we ? 1.3 : 1) *
+          (dayWx === 'clear' ? 1 : 0.75) *
+          [1.25, 1, 0.68][r.price] *
+          (0.5 + eff(r) / 150)) /
+          (1 + 0.1 * (same - 1)),
+      );
+    for (let i = 0; i < n; i++) {
+      let t =
+        r.t === 'cinema'
+          ? i % 2
+            ? rnd(13, 14.4)
+            : rnd(18.6, 20)
+          : r.t === 'rest'
+            ? R() < 0.3
+              ? rnd(11.5, 14)
+              : rnd(17.5, 21.5)
+            : rnd(d.open[0] + 0.3, d.open[1] - 1.5);
+      add(t, () => {
+        if (live(r) && !noPower())
+          fromStreet(r, (ok) => {
+            if (ok) visit(null, r, () => live(r) && toStreet(r, () => {}, r));
+          });
+      });
+    }
+  }
+}
+function newDay() {
+  const z = dayN() * 1440,
+    m = Math.floor(dayN() / 7) % 4;
+  dayWx = R() < 0.25 ? (m === 3 || m === 0 ? 'snow' : 'rain') : 'clear';
+  S.wx = dayWx;
+  S.conf = 0;
+  if (dayN() > 4 && R() < 0.12) {
+    const e = pick(['conf', 'film', 'lift']);
+    if (e === 'conf' && list('hotel').length) {
+      S.conf = 1;
+      toast('A conference is in town. Expect full hotel rooms tonight.');
+    } else if (e === 'film') {
+      book('One-offs', 25000);
+      toast('A film crew pays $25,000 to shoot in your lobby.');
+    } else {
+      const l = list('lift').filter((l) => l.cars.length > 1);
+      if (l.length) {
+        pick(l).cars[0].off = 200;
+        toast('A lift car is out of service for a few hours.');
+      }
+    }
+  }
+  for (const r of items.values()) {
+    r.today = 0;
+    sched(r, z);
+  }
+}
+function midnight() {
+  let up = 0,
+    rent = 0;
+  for (const r of items.values()) {
+    const d = D[r.t];
+    if (d.shaft) up += r.cars.length * (r.t === 'lift' ? 1500 : 4000);
+    else up += d.up || 0;
+    if (d.rent && r.n) {
+      rent += d.rent * [0.8, 1, 1.25][r.price];
+      if (eff(r) < 30) {
+        if (++r.bad > 1) {
+          r.n = 0;
+          r.in = 0;
+          r.bad = 0;
+          toast(`${d.n} on floor ${r.f} moved out. ${why(r)[0] || 'The waits were too long.'}`);
+        }
+      } else r.bad = 0;
+    }
+  }
+  book('Rent', rent);
+  book('City taxes', -Math.round(rent * TAX[S.star]));
+  book('Upkeep and wages', -up);
+  S.last = S.led;
+  S.hist.push(Object.values(S.led).reduce((a, b) => a + b, 0));
+  if (S.hist.length > 30) S.hist.shift();
+  S.led = {};
+  save();
+}
+function hourly() {
+  routes = null;
+  dirty = true;
+  const h = Math.round(hour());
+  for (const r of items.values()) if (r.cars) r.waits *= 0.93; // a bad reputation fades
+  if (h >= 7 && h <= 20)
+    for (const r of items.values())
+      if (D[r.t].rent && !r.n && !noPower() && R() < [0.5, 0.34, 0.2][r.price] && reach(r)) {
+        r.n = D[r.t].n0;
+        r.mood = 78;
+        r.hungry = 0;
+        r.bad = 0;
+        popup.push({ r, t: 0 });
+        if (r.t === 'apt') for (let i = 0; i < 4; i++) at(S.T + rnd(1, 60), () => enter(r));
+        else if (h < 13 && !wkend())
+          for (let i = 0; i < 8; i++) {
+            at(S.T + rnd(1, 60), () => enter(r));
+            at(dayN() * 1440 + rnd(16.8, 18.8) * 60, () => leave(r));
+          }
+      }
+  rate();
+}
+function clean() {
+  for (const l of list('laundry')) {
+    l.busy = l.busy || 0;
+    while (l.busy < 3) {
+      const r = list('hotel')
+        .filter((r) => r.dirty === 1 && reach(r))
+        .sort((a, b) => Math.abs(a.f - l.f) - Math.abs(b.f - l.f))[0];
+      if (!r || hour() < 9 || hour() > 19) break;
+      r.dirty = 2;
+      l.busy++;
+      trip(
+        l.f,
+        mid(l),
+        r.f,
+        mid(r),
+        null,
+        (ok) => {
+          if (!ok) {
+            l.busy--;
+            if (live(r)) r.dirty = 1;
+            return;
+          }
+          at(S.T + 18, () => {
+            if (live(r)) r.dirty = 0;
+            const o = live(r) ? r : l;
+            trip(o.f, mid(o), l.f, mid(l), null, () => l.busy--, '#ffffff');
+          });
+        },
+        '#ffffff',
+      );
+    }
+  }
+}
+
+/* ---------- mood, power, rating ---------- */
+let pw = { use: 0, cap: GRID };
+const power = () => {
+    let u = 0,
+      c = GRID;
+    for (const r of items.values()) {
+      u += D[r.t].p || 0;
+      c += D[r.t].gives || 0;
+    }
+    return (pw = { use: u, cap: c });
+  },
+  noPower = () => pw.use > pw.cap;
+function noise(r) {
+  if (!D[r.t].quiet) return 0;
+  let n = 0;
+  for (const o of items.values())
+    if (D[o.t].loud && Math.abs(o.f - r.f) < 2 && o.x < r.x + r.w + 3 && o.x + o.w + 3 > r.x) n += 14;
+  return Math.min(n, 36);
+}
+const green = (r) => (list('garden').some((g) => Math.abs(g.f - r.f) < 3) ? 10 : 0);
+function eff(r) {
+  return clamp(
+    r.mood - noise(r) + green(r) - [-12, 0, 14][r.price] - (r.hungry || 0) - (noPower() ? 25 : 0),
+    0,
+    100,
+  );
+}
+function why(r) {
+  const w = [];
+  if (!reach(r)) w.push('Nobody can get here. Connect it with stairs or a lift.');
+  if (noPower()) w.push('The tower is short of power.');
+  if (r.mood < 55) w.push('People wait too long for lifts.');
+  if (noise(r)) w.push('It is noisy: a shop, café or plant is too close.');
+  if ((r.hungry || 0) > 5) w.push('Nowhere to eat nearby.');
+  if (r.price === 2) w.push('The price is high.');
+  return w;
+}
+const homes = () => [...items.values()].filter((r) => D[r.t].n0);
+const pop = () => homes().reduce((a, r) => a + r.n, 0);
+const appr = () => {
+  const l = homes().filter((r) => r.n);
+  return l.length ? Math.round(l.reduce((a, r) => a + eff(r) * r.n, 0) / l.reduce((a, r) => a + r.n, 0)) : 0;
+};
+function rate() {
+  const g = STAR[S.star + 1];
+  if (!g) return;
+  if (pop() >= g.pop && appr() >= (g.app || 0) && (!g.has || list(g.has).some(reach))) {
+    S.star++;
+    palette();
+    sfx([523, 659, 784, 1047]);
+    const nu = Object.values(D)
+      .filter((d) => d.s === S.star)
+      .map((d) => d.n.toLowerCase());
+    toast(
+      S.star === 5
+        ? 'Five stars! Your tower is the finest address in the city.'
+        : `${S.star} stars! Now available: ${nu.join(', ')}.`,
+      6000,
+    );
+    if (S.star === 5) menu('win');
+  }
+}
+function advice() {
+  const it = [...items.values()],
+    v = it.filter((r) => (D[r.t].n0 || D[r.t].vis || r.t === 'metro') && !reach(r))[0];
+  if (noPower())
+    return S.star < 2
+      ? 'You are over the street’s power supply. Hold off building until two stars unlock the power plant.'
+      : 'Not enough power. Dig a basement under the lobby and build a power plant.';
+  if (v)
+    return `${D[v.t].n} on floor ${v.f < 0 ? 'B' + -v.f : v.f} cannot be reached. Extend a lift or add stairs.`;
+  const l = it.filter((r) => D[r.t].shaft).sort((a, b) => b.waits - a.waits)[0];
+  if (l && l.waits > 38)
+    return `The lift near the ${l.x < W / 3 ? 'left' : l.x < (W * 2) / 3 ? 'middle' : 'right'} averages ${Math.round(l.waits)} minutes’ wait. Add a car or a second shaft.`;
+  const dr = it.filter((r) => r.dirty === 1).length;
+  if (dr > 3 && hour() > 14) return `${dr} hotel rooms are still dirty. Add housekeeping.`;
+  if (it.some((r) => r.hungry > 6)) return 'Workers cannot find lunch. Build another café.';
+  const n = it.filter((r) => r.n && D[r.t].rent && eff(r) < 38)[0];
+  if (n) return `${D[n.t].n} on floor ${n.f} is unhappy. ${why(n)[0] || ''}`;
+  if (S.cash > 150000)
+    return 'Cash is idle. Another floor of offices or apartments will pay it back within a week.';
+  return 'All running smoothly. Rent is paid at midnight.';
+}
+
+/* ---------- simulation clock ---------- */
+function step(dt) {
+  const a = Math.floor(S.T);
+  S.T += dt;
+  const b = Math.floor(S.T);
+  for (let m = a + 1; m <= b; m++) {
+    if (m % 1440 === 0) {
+      midnight();
+      newDay();
+    }
+    if (m % 60 === 0) {
+      power();
+      hourly();
+    }
+    if (m % 10 === 0) {
+      clean();
+      dirty = true; // refresh routes so new queues count
+    }
+    const l = ev.get(m);
+    if (l) {
+      ev.delete(m);
+      for (const f of l) f();
+    }
+  }
+  if (dirty) graph();
+  for (const r of items.values()) if (r.cars) for (const c of r.cars) stepCar(r, c, dt);
+  for (const p of agents) if (!p.dead) stepAgent(p, dt);
+  if (agents.some((p) => p.dead)) agents = agents.filter((p) => !p.dead);
+}
+
+/* ---------- building ---------- */
+function supported(f, x, w) {
+  for (let i = x; i < x + w; i++) {
+    if (f > 0) {
+      if (!B(f - 1, i)) return false;
+      const o = items.get(O(f - 1, i));
+      if (o && o.t === 'obs') return false;
+    }
+    if (f < 0 && !B(f + 1, i)) return false;
+  }
+  return true;
+}
+function free(f, x, w, me = 0) {
+  for (let i = x; i < x + w; i++) if (O(f, i) && O(f, i) !== me) return false;
+  return true;
+}
+const bare = (f, x, w) => {
+  let n = 0;
+  for (let i = x; i < x + w; i++) if (!B(f, i)) n++;
+  return n * (f ? SLAB : LOBBY);
+};
+/* building high costs more: 4% per floor above the fifth */
+const priceAt = (t, f) => Math.round((D[t].c * (1 + 0.04 * Math.max(0, f - 5))) / 100) * 100;
+function check(t, f, x) {
+  const d = D[t],
+    w = d.w || 1;
+  let c = d.cell ? d.c : priceAt(t, f) + bare(f, x, w);
+  const no = (e) => ({ e, c });
+  if (x < 0 || x + w > W) return no('That is outside your lot.');
+  if (f < LO || f > HI) return no('That is as far as you can build.');
+  if (d.cell) {
+    if (t === 'lobby' && f) return no('Lobby goes at street level.');
+    if (t === 'slab' && !f) return no('Use lobby at street level.');
+    if (B(f, x)) return no('Already built.');
+  } else {
+    if (d.fmin !== undefined && f < d.fmin)
+      return no(
+        d.fmin === 20 ? 'The observatory needs floor 20 or higher.' : 'This belongs above the street.',
+      );
+    if (d.fmax !== undefined && f > d.fmax) return no('This belongs in the basement.');
+    if (d.uniq && list(t).length) return no('You already have one.');
+    if (!free(f, x, w)) return no('Something is in the way.');
+    if (t === 'obs')
+      for (let i = x; i < x + w; i++) if (B(f + 1, i)) return no('Nothing may stand above it.');
+    if (t === 'stairs') {
+      if (f >= HI) return no('That is as far as you can build.');
+      for (let i = x; i < x + 3; i++) {
+        const o = items.get(O(f, i));
+        if (o) return no('Something is in the way.');
+      }
+      c += bare(f + 1, x, 3);
+    }
+  }
+  if (!supported(f, x, w)) return no(f > 0 ? 'It needs floor underneath.' : 'Dig down from the floor above.');
+  return { c };
+}
+function plan(t, p) {
+  const d = D[t],
+    out = [];
+  if (!p) return out;
+  const w = d.w || 1;
+  if (d.shaft) {
+    const ex = items.get(O(p.f0, p.cx0));
+    let r = ex && ex.t === t ? ex : null,
+      x = r ? r.x : clamp(p.cx0 - 1, 0, W - 3),
+      lo,
+      hi,
+      c = 0,
+      e;
+    if (r) {
+      lo = r.lo;
+      hi = r.hi;
+      if (p.f1 > hi) hi = p.f1;
+      else if (p.f1 < lo) lo = p.f1;
+      else if (p.f0 === hi) hi = Math.max(p.f1, lo + 1);
+      else if (p.f0 === lo) lo = Math.min(p.f1, hi - 1);
+    } else {
+      lo = Math.min(p.f0, p.f1);
+      hi = Math.max(p.f0, p.f1);
+      if (lo === hi) hi++;
+      c = d.c;
+    }
+    lo = Math.max(lo, LO);
+    hi = Math.min(hi, HI);
+    if (hi - lo > d.span) e = `A standard lift reaches ${d.span} floors.`;
+    if ((lo > 0 && !supported(lo, x, 3)) || (hi < 0 && !supported(hi, x, 3)))
+      e = 'The shaft must start from a built floor.';
+    for (let f = lo; f <= hi; f++) {
+      if (!free(f, x, 3, r ? r.id : 0)) e = 'Something is in the way.';
+      const u = items.get(O(f - 1, x + 1));
+      if (u && u.t === 'obs') e = 'Nothing may stand above it.';
+      if (!r || f < r.lo || f > r.hi) c += 4000;
+      c += bare(f, x, 3);
+    }
+    return [{ t, x, f: lo, lo, hi, w: 3, c, e, r }];
+  }
+  const sx = w === 1 ? p.cx0 : clamp(Math.round(p.x0 - w / 2), 0, W - w),
+    dir = p.cx1 >= p.cx0 ? 1 : -1,
+    nx = w === 1 ? Math.abs(p.cx1 - p.cx0) + 1 : Math.floor(Math.abs(p.x1 - p.x0) / w + 0.35) + 1;
+  let fs = [];
+  for (let f = Math.min(p.f0, p.f1); f <= Math.max(p.f0, p.f1); f++) fs.push(f);
+  if (p.f0 < 0 || p.f1 < 0) fs.reverse();
+  if (d.uniq) fs = [p.f0];
+  const virt = new Set();
+  for (const f of fs)
+    for (let i = 0; i < (d.uniq ? 1 : nx); i++) {
+      const x = sx + i * w * dir;
+      if (x < 0 || x + w > W) continue;
+      const k = check(t, f, x);
+      if (k.e && /needs floor|Dig down/.test(k.e)) {
+        let ok = true;
+        for (let j = x; j < x + w; j++)
+          if (!B(f - Math.sign(f), j) && !virt.has((f - Math.sign(f)) * 100 + j)) ok = false;
+        if (ok) delete k.e;
+      }
+      if (!k.e) for (let j = x; j < x + w; j++) virt.add(f * 100 + j);
+      out.push({ t, x, f, w, ...k });
+    }
+  return out;
+}
+function commit(pl) {
+  let n = 0,
+    sum = 0,
+    err;
+  const add = [];
+  for (const p of pl) {
+    if (p.e) {
+      err ||= p.e;
+      continue;
+    }
+    if (p.c > S.cash) {
+      err = 'You cannot afford that yet.';
+      continue;
+    }
+    if (p.r) {
+      const r = p.r;
+      for (let f = r.lo; f <= r.hi; f++) for (let x = r.x; x < r.x + 3; x++) occ[row(f)][x] = 0;
+      r.lo = p.lo;
+      r.hi = p.hi;
+      r.f = p.lo;
+      fill(r, r.id);
+      for (const c of r.cars) {
+        if (c.y > r.hi || c.y < r.lo) c.y = clamp(c.y, r.lo, r.hi);
+        c.load = c.load.filter((a) => {
+          if (stops(r, a.path[a.i].to)) return true;
+          a.f = clamp(Math.round(c.y), r.lo, r.hi);
+          reroute(a);
+          return false;
+        });
+      }
+      for (const k in r.q) if (!stops(r, +k)) delete r.q[k];
+    } else if (D[p.t].cell) {
+      built[row(p.f)][p.x] = D[p.t].cell;
+      dirty = true;
+    } else {
+      const k = D[p.t].shaft ? p : check(p.t, p.f, p.x);
+      if (k.e) {
+        err = k.e;
+        continue;
+      }
+      const r = mk(p.t, p.f, p.x, D[p.t].shaft ? { lo: p.lo, hi: p.hi } : {});
+      add.push({ id: r.id, c: D[p.t].shaft ? D[p.t].c : priceAt(p.t, p.f) });
+      if (D[p.t].vis || p.t === 'hotel') sched(r, dayN() * 1440);
+    }
+    book('Building', -p.c);
+    sum += p.c;
+    n++;
+  }
+  power();
+  if (add.length) undo.push({ add });
+  if (n) sfx([220 + Math.min(n, 8) * 20, 330]);
+  else if (err) toast(err);
+  if (n && err === 'You cannot afford that yet.') toast('That is as many as you can afford.');
+  ui();
+}
+function remove(r, silent) {
+  fill(r, 0);
+  items.delete(r.id);
+  for (const c of r.cars || [])
+    for (const a of c.load) {
+      a.f = clamp(Math.round(c.y), r.lo, r.hi);
+      reroute(a);
+    }
+  dirty = true;
+  if (sel === r.id) sel = 0;
+  power();
+}
+function demolish(f, x) {
+  const r = items.get(O(f, x));
+  if (r) {
+    const back = Math.round(D[r.t].c * 0.4);
+    remove(r);
+    book('Building', back);
+    undo.push({ del: r, back });
+    toast(`${D[r.t].n} demolished. ${money(back)} recovered.`);
+  } else if (B(f, x)) {
+    const g = f < 0 ? f - 1 : f + 1,
+      st = items.get(O(f - 1, x));
+    if (B(g, x) || (f === 0 && B(-1, x))) return toast('Something rests on this floor.');
+    if (st && st.t === 'stairs') return toast('Stairs land here.');
+    built[row(f)][x] = 0;
+    dirty = true;
+  }
+  ui();
+}
+function doUndo() {
+  const u = undo.pop();
+  if (!u) return toast('Nothing to undo.');
+  if (u.add)
+    for (const a of u.add) {
+      const r = items.get(a.id);
+      if (r) {
+        remove(r);
+        book('Building', a.c);
+      }
+    }
+  else {
+    const r = u.del;
+    for (let f = r.lo ?? r.f; f <= (r.hi ?? r.f); f++)
+      if (!free(f, r.x, r.w) || (f > 0 && !B(f - 1, r.x) && f === (r.lo ?? r.f)))
+        return toast('Something else is there now.');
+    r.in = 0;
+    if (r.cars) {
+      r.q = {};
+      r.cars.forEach((c) => {
+        c.load = [];
+        c.tg = null;
+      });
+    }
+    items.set(r.id, r);
+    fill(r, r.id);
+    book('Building', -u.back);
+  }
+  power();
+  sfx([330, 220]);
+  ui();
+}
+
+/* ---------- save ---------- */
+const KEY = 'storeys-save-1';
+function dump() {
+  return {
+    v: 1,
+    S: {
+      T: Math.floor(S.T),
+      cash: Math.round(S.cash),
+      star: S.star,
+      last: S.last,
+      led: S.led,
+      hist: S.hist,
+      won: S.won,
+    },
+    g: built.map((a) => [...a].join('')),
+    i: [...items.values()].map((r) => ({
+      t: r.t,
+      f: r.f,
+      x: r.x,
+      m: Math.round(r.mood),
+      p: r.price,
+      n: r.n,
+      d: r.dirty ? 1 : 0,
+      lo: r.lo,
+      hi: r.hi,
+      c: r.cars?.length,
+    })),
+  };
+}
+function save() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(dump()));
+  } catch {}
+}
+const num = (v, a, b, d) => (Number.isFinite(+v) && v !== null ? clamp(+v, a, b) : d),
+  ledg = (o) => {
+    const r = {};
+    for (const k of [
+      'Rent',
+      'Hotel nights',
+      'Shops, food and leisure',
+      'One-offs',
+      'City taxes',
+      'Upkeep and wages',
+      'Building',
+    ])
+      if (o && Number.isFinite(o[k])) r[k] = o[k];
+    return r;
+  };
+function load(o) {
+  if (!o || o.v !== 1 || !Array.isArray(o.g) || !Array.isArray(o.i)) throw 0;
+  blank();
+  S.T = num(o.S.T, 0, 1e8, 390);
+  S.cash = num(o.S.cash, -1e9, 1e12, 0);
+  S.star = Math.round(num(o.S.star, 1, 5, 1));
+  S.last = ledg(o.S.last);
+  S.led = ledg(o.S.led);
+  S.hist = (o.S.hist || []).filter(Number.isFinite).slice(-30);
+  o.g.slice(0, HI - LO + 1).forEach((s, i) => {
+    for (let x = 0; x < W; x++) built[i][x] = num(s[x], 0, 2, 0);
+  });
+  const h = hour(),
+    we = wkend();
+  for (const r of o.i) {
+    if (!Object.hasOwn(D, r.t) || D[r.t].cell) continue;
+    const d = D[r.t],
+      f = Math.round(num(r.f, LO, HI, 1)),
+      x = Math.round(num(r.x, 0, W - d.w, 0)),
+      e = {
+        mood: num(r.m, 0, 100, 70),
+        price: Math.round(num(r.p, 0, 2, 1)),
+        n: Math.round(num(r.n, 0, d.n0 || 0, 0)),
+        dirty: r.d ? 1 : 0,
+      };
+    if (d.shaft) {
+      e.lo = Math.round(num(r.lo, LO, HI, 0));
+      e.hi = Math.round(num(r.hi, e.lo, HI, e.lo + 1));
+      e.nc = Math.round(num(r.c, 1, 8, 1));
+    }
+    let bad = false;
+    for (let g = e.lo ?? f; g <= (e.hi ?? f); g++) if (!free(g, x, d.w)) bad = true;
+    if (bad) continue;
+    const q = mk(r.t, f, x, e);
+    if (q.n)
+      q.in =
+        r.t === 'apt'
+          ? h < 8 || h > 18 || we
+            ? q.n
+            : 1
+          : r.t === 'hotel'
+            ? h < 9 || h > 20
+              ? q.n
+              : 0
+            : h > 9 && h < 17.5 && !we
+              ? q.n
+              : 0;
+  }
+  dirty = true;
+  graph();
+  power();
+  for (const r of items.values()) sched(r, dayN() * 1440);
+  palette();
+}
+function starter() {
+  blank();
+  for (let x = 16; x < 44; x++) built[row(0)][x] = 2;
+  mk('lift', 0, 29, { lo: 0, hi: 3 });
+  mk('cafe', 0, 34);
+  for (const [t, f, x] of [
+    ['office', 1, 17],
+    ['office', 1, 23],
+    ['office', 1, 32],
+    ['apt', 1, 38],
+    ['office', 2, 23],
+    ['office', 2, 32],
+  ]) {
+    const r = mk(t, f, x);
+    r.n = D[t].n0;
+    if (t === 'apt') r.in = 4;
+  }
+  for (let x = 17; x < 44; x++) built[row(1)][x] ||= 1;
+  graph();
+  power();
+  for (const r of items.values()) sched(r, 0);
+  palette();
+  S.last = {};
+}
