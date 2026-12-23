@@ -962,9 +962,10 @@ function hourly() {
 function clean() {
   for (const l of list('laundry')) {
     l.busy = l.busy || 0;
-    while (l.busy < 3) {
+    /* a fixed number of tries: a cleaner who cannot set off must never be retried in the same moment */
+    for (let tries = l.busy; tries < 3; tries++) {
       const r = list('hotel')
-        .filter((r) => r.dirty === 1 && reach(r))
+        .filter((r) => r.dirty === 1 && route(l.f, l.x + 1, r.f, r.x + 1, true))
         .sort((a, b) => Math.abs(a.f - l.f) - Math.abs(b.f - l.f))[0];
       if (!r || hour() < 9 || hour() > 19) break;
       r.dirty = 2;
@@ -1051,7 +1052,7 @@ function rate() {
 }
 function advice() {
   const it = [...items.values()],
-    v = it.filter((r) => (D[r.t].n0 || D[r.t].vis || r.t === 'metro') && !reach(r))[0];
+    v = it.filter((r) => (D[r.t].n0 || D[r.t].vis || r.t === 'metro' || r.t === 'laundry') && !reach(r))[0];
   if (v)
     return `${D[v.t].n} on floor ${v.f < 0 ? 'B' + -v.f : v.f} cannot be reached. Extend a lift or add stairs.`;
   const l = it.filter((r) => D[r.t].shaft).sort((a, b) => b.waits - a.waits)[0];

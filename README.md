@@ -37,6 +37,8 @@ Raise the `?v=` number on every script and the stylesheet in `index.html`, so br
 
 ## Tests
 
+`python3 tests/fuzz.py` builds, demolishes and reloads at random to catch freezes, and names the action that caused one.
+
 `python3 tests/sounds.py` renders every effect offline, checks level and length, and writes WAVs to `tests/shots/`.
 
 `python3 tests/playtest.py` has a scripted builder play up to 200 days in headless Chromium and prints progress and page errors. It needs `pip install playwright` and `playwright install chromium`.
