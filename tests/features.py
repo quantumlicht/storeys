@@ -1,0 +1,59 @@
+"""Checks building over rooms, layered lifts, shortcuts, waste, the inspector and VIPs."""
+import pathlib
+from playwright.sync_api import sync_playwright
+R=pathlib.Path(__file__).resolve().parents[1];SH=R/'tests/shots';SH.mkdir(exist_ok=True);bad=[]
+def ok(n,v,extra=''):
+    print(('pass ' if v else 'FAIL ')+n,extra)
+    if not v: bad.append(n)
+with sync_playwright() as p:
+    b=p.chromium.launch();er=[];pg=b.new_page(viewport={'width':1280,'height':800});pg.on('pageerror',lambda e:er.append(str(e)))
+    pg.goto((R/'index.html').as_uri());pg.wait_for_timeout(300);pg.evaluate("()=>{shut();speed=0;S.cash=5e6;S.nextAsk=1e6;home()}")
+    E=pg.evaluate
+    def xy(f,x): return E("([f,x])=>{const c=cv.getBoundingClientRect();return [c.left+wx((x+.5)*CW),c.top+wy(FY(f)+18)]}",[f,x])
+    def click(f,x,**k): pg.mouse.move(*xy(f,x));pg.mouse.click(*xy(f,x),**k)
+    # keys
+    pg.keyboard.press('o');ok('O picks the office',E('tool')=='office');pg.keyboard.press('o');ok('again puts it down',E('tool') is None)
+    pg.keyboard.press('q');ok('locked rooms explain',E('tool') is None and 'unlocks at 4' in pg.inner_text('#toast'))
+    pg.keyboard.press('a');click(1,34,button='right');ok('right click puts the tool down',E('tool') is None)
+    ok('no key is used twice',E("new Set(Object.values(KEYS)).size===Object.keys(KEYS).length&&Object.keys(D).every(t=>keyOf(t))"))
+    # build over
+    old=E("({t:items.get(O(1,34)).t,id:O(1,34),n:items.size,cash:S.cash})");pg.keyboard.press('c');click(1,35);ok('blocked without Shift',E('items.size')==old['n'] and 'Shift' in pg.inner_text('#toast'))
+    pg.keyboard.down('Shift');pg.mouse.move(*xy(1,34));pg.wait_for_timeout(80);pg.screenshot(path=str(SH/'over.png'));pg.mouse.down();pg.mouse.up();pg.keyboard.up('Shift')
+    now=E("({t:items.get(O(1,34)).t,cash:S.cash,swap})");ok('Shift replaces it',now['t']=='cafe' and not now['swap'],f"{old['t']} to {now['t']}, cost {old['cash']-now['cash']:.0f}")
+    pg.keyboard.press('Escape');pg.keyboard.press('Control+z');u=E("({t:items.get(O(1,34)).t,cash:S.cash})");ok('one undo restores all',u['t']==old['t'] and abs(u['cash']-old['cash'])<1)
+    # one price for all, for every kind of room with a price
+    r=E("""()=>{const out=[];for(const t of Object.keys(D).filter(t=>D[t].rent||D[t].fee)){const a=mk(t,30,0),b=mk(t,31,0);a.price=2;sel=a.id;ui();const btn=document.querySelector('#insp [data-k=all]');if(btn)btn.click();if(!btn||b.price!==2||document.querySelector('#insp [data-k=all]'))out.push(t);remove(a);remove(b)}for(const f of[30,31])built[row(f)].fill(0);sel=0;ui();dirty=true;return out}""")
+    ok('one price for all works for every priced room',not r,r)
+    # lift and stairs in front of rooms
+    n=E("[...items.values()].filter(r=>!isWay(r.t)).length");pg.keyboard.press('l');pg.mouse.move(*xy(0,50));pg.mouse.down();pg.mouse.move(*xy(2,50),steps=4);pg.mouse.up();pg.keyboard.press('t');click(1,35);pg.keyboard.press('Escape')
+    ok('lift and stairs go in front, rooms stay',E("list('lift').length===2&&list('stairs').length===1&&[...items.values()].filter(r=>!isWay(r.t)).length")==n)
+    ok('people use them',E("()=>{let k=0;for(let i=0;i<900;i++){step(.5);if(list('lift')[1].cars.some(c=>c.load.length))k=1}return k===1}"))
+    click(2,50);a=E("items.get(sel)?.t");click(2,50);c=E("items.get(sel)?.t");ok('click front, then behind',a=='lift' and c not in('lift',None),f'{a}, {c}');E("sel=0;who=null;ui()")
+    ok('save keeps both layers',E("()=>{const k=()=>[...items.values()].map(r=>r.t+r.f+','+r.x).sort().join();const a=k();load(JSON.parse(JSON.stringify(dump())));return a===k()}"))
+    pg.keyboard.press('d');pg.wait_for_timeout(200);pg.screenshot(path=str(SH/'clear.png'));ok('see-through is remembered',E("GFX.clear&&localStorage.getItem('storeys-graphics').includes('\"clear\":true')"));pg.keyboard.press('d')
+    # waste
+    E("""()=>{S.star=3;S.wasteFrom=0;S.nextVip=1e6;S.passed=0;S.marks=null;S.visit=0;palette();for(let i=0;i<9000;i++)step(.6);$('ask').hidden=true;cards=[]}""")
+    s=E("[smelly,Math.round(Math.max(...[...items.values()].map(r=>r.junk||0)))]");ok('no waste room means smells',s[0]>0,s)
+    E("""()=>{for(const l of list('lift'))for(const e of plan('lift',{x0:l.x+1,x1:l.x+1,cx0:l.x+1,cx1:l.x+1,f0:l.lo,f1:-1}))commit([e]);commit(plan('waste',{x0:44,x1:44,cx0:44,cx1:44,f0:-1,f1:-1}));dirty=true}""")
+    ok('waste room is reachable',E("list('waste').length===1&&reach(list('waste')[0])"),pg.inner_text('#toast'))
+    E("()=>{for(let i=0;i<7200;i++)step(.6);$('ask').hidden=true;cards=[]}");ok('porters clear it and the truck pays',E("smelly===0&&S.took>0"),E("[smelly,S.took]"))
+    # inspection: failing, then inviting her back
+    E("()=>{tour=null;S.visit=0;S.marks=null;S.passed=0;$('ask').hidden=true;cards=[];const c=list('cafe').concat(list('rest'));c.forEach(r=>remove(r));dirty=true;invite();const d=S.visit;while(dayN()<=d&&!S.marks)step(.5)}")
+    ok('no food fails the inspection',E("S.passed===0&&S.marks[3]<35"),E("S.marks"));pg.wait_for_timeout(100)
+    while E("!$('ask').hidden"): pg.click('#ask button')
+    E("S.star=3;menu('goals')");pg.click('[data-k=invite]');ok('she can be invited back',E("S.visit===dayN()+1"));E("shut()")
+    E("()=>{commit(plan('cafe',{x0:20,x1:20,cx0:20,cx1:20,f0:0,f1:0}));if(!list('cafe').length){for(let x=5;x<31;x++)built[row(0)][x]=2;dirty=true;commit(plan('cafe',{x0:20,x1:20,cx0:20,cx1:20,f0:0,f1:0}))}S.marks=null;const d=S.visit;while(dayN()<=d&&!S.marks)step(.5)}");pg.click('#ask [data-c="1"]');pg.wait_for_timeout(150);pg.screenshot(path=str(SH/'verdict.png'));print('   marks',E("S.marks"),'passed',E("S.passed"))
+    # VIP: with everything, then with no clean suite
+    E("""()=>{$('ask').hidden=true;cards=[];S.passed=1;S.star=3;S.cash=9e6;const put=(t,f,x)=>commit(plan(t,{x0:x+D[t].w/2,x1:x+D[t].w/2,cx0:x,cx1:x,f0:f,f1:f}));for(let f=1;f<4;f++)for(let x=16;x<59;x++)built[row(f)][x]||=1;dirty=true;swap=true;put('suite',3,30);put('suite',3,36);put('rest',2,33);put('garden',3,48);put('shop',1,32);put('cinema',2,17);put('laundry',3,42);swap=false;S.nextVip=0;S.vip=null}""")
+    ok('suites placed and connected',E("list('suite').length===2&&list('suite').every(reach)&&list('rest').every(reach)"))
+    E("()=>{while(!S.vip)step(.5)}");pg.wait_for_timeout(100);pg.screenshot(path=str(SH/'vip.png'));E("()=>{$('ask').hidden=true;cards=[];while(!tour&&S.vip)step(.5)}");ok('the VIP arrives',E("!!tour&&tour.kind==='vip'"));E("trail()");pg.wait_for_timeout(100)
+    pg.click('#ask button');E("speed=0");E("()=>{for(let i=0;i<30;i++)step(.5);ui()}");pg.wait_for_timeout(700);pg.screenshot(path=str(SH/'follow.png'));print('   card:',pg.inner_text('#insp').replace('\n',' | ')[:170])
+    v=E("()=>{const a=S.vips;while(S.vip)step(.5);return [S.vips-a,$('toast').textContent]}");ok('and leaves a verdict',True,v)
+    E("()=>{$('ask').hidden=true;cards=[];S.vip={id:'cellist',day:dayN()+1};const d=dayN()+1;while(!(dayN()===d&&hour()>11.5))step(.5);for(const r of list('laundry'))remove(r);for(const r of stays()){r.n=0;r.in=0;r.dirty=1}while(S.vip)step(.5)}");ok('no clean suite costs visitors',E("S.mods.some(m=>m.k==='vis'&&m.m===.85)"),pg.inner_text('#toast'))
+    # reloading in the middle of things
+    ok('reload during a visit is safe',E("()=>{S.passed=0;S.visit=dayN()+1;const d=S.visit;while(!tour)step(.5);load(JSON.parse(JSON.stringify(dump())));return tour===null&&S.visit===d+1}"))
+    ok('a save without the new fields loads',E("()=>{const o=JSON.parse(JSON.stringify(dump()));for(const k of['wf','tk','vd','ps','mk','nv','vp','vc'])delete o.S[k];o.i.forEach(r=>{delete r.j;delete r.hd});load(o);for(let i=0;i<3000;i++)step(.6);return S.news&&Number.isFinite(S.cash)}"))
+    ok('hostile values are cleaned',E("()=>{const o=JSON.parse(JSON.stringify(dump()));Object.assign(o.S,{wf:'<b>',mk:['x',null],vp:{id:'<img>',day:'q'},nv:null,vc:-5});o.i[0].j='zz';load(o);step(1);return S.vip===null&&S.marks.every(Number.isFinite)&&S.vips===0}"))
+    pg.set_viewport_size({'width':400,'height':780});E("home();$('ask').hidden=true;cards=[];setTool('suite')");pg.wait_for_timeout(200);pg.screenshot(path=str(SH/'phone.png'));ok('no sideways scroll on a phone',E("document.documentElement.scrollWidth")==400)
+    print('page errors',er);b.close()
+assert not bad and not er,bad

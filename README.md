@@ -10,7 +10,7 @@ Open `index.html` in a browser. There is no build step and there are no dependen
 
 ## Lifts
 
-Each lift has a timetable: how many cars run, and where idle ones wait, for four periods on weekdays and weekends. Stops can be switched off per floor. Service lifts carry only couriers and cleaners, whose trolleys take two or three places in a passenger lift.
+Lifts and stairs sit on their own layer (`way`) in front of rooms (`occ`), so they can cross finished floors. Each lift has a timetable: how many cars run, and where idle ones wait, for four periods on weekdays and weekends. Stops can be switched off per floor. Service lifts carry only couriers and cleaners, whose trolleys take two or three places in a passenger lift.
 
 ## Star ratings
 
@@ -18,13 +18,14 @@ Each lift has a timetable: how many cars run, and where idle ones wait, for four
 |---|---|---|---|
 | 2 | 80 | | |
 | 3 | 250 | 55% | |
-| 4 | 550 | 60% | Metro station, connected |
+| 4 | 550 | 60% | Metro station, connected, and a passed inspection |
 | 5 | 1,000 | 65% | Observatory, connected |
 
 ## Code
 
 - `src/sim.js`: room catalogue (`D`), state, routing, people, lifts, schedules, economy, building rules, saves
 - `src/city.js`: decisions, timed effects, milestones, and the people you can click
+- `src/guests.js`: waste rounds, the inspector and VIP guests
 - `src/render.js`: canvas drawing
 - `src/audio.js`: synthesised effects and ambience, no audio files
 - `src/ui.js`: interface, input, main loop

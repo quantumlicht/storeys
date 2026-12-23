@@ -180,6 +180,68 @@ function room(c, t, v, w) {
     box(c, 13, 25, 19, 7, v % 2 ? '#7a4fa3' : '#e07a3f', 1.5);
     box(c, 6, 8, 8, 6, '#4c3a5e');
     box(c, 7, 9, 6, 4, '#ffd166');
+  } else if (t === 'suite') {
+    const p = [
+      ['#e8d3b0', '#cdb084', '#7a2f45'],
+      ['#c4d6cf', '#9db9af', '#2f4f7a'],
+    ][v % 2];
+    wall(p[0], p[1]);
+    glass(37, 5, 19, 16);
+    box(c, 34, 4, 4, 22, p[2]);
+    box(c, 55, 4, 4, 22, p[2]);
+    box(c, 2, 13, 3, 20, '#4d2e1f', 1);
+    box(c, 4, 25, 27, 7, '#fff', 1.5);
+    box(c, 5, 22, 7, 4, '#fdf6ea', 1.5);
+    box(c, 13, 23.5, 18, 8.5, p[2], 1.5);
+    box(c, 10, 6, 13, 8, '#c9a24a');
+    box(c, 11.3, 7.3, 10.4, 5.4, '#33566b');
+    box(c, 39, 25, 15, 6, '#8a5a3c', 2);
+    box(c, 38, 22.5, 4, 9, '#6d452d', 1.5);
+    lampD(c, 64);
+    box(c, 60, 26, 9, 1.4, '#4d2e1f');
+    box(c, 64, 27, 1.2, 6, '#4d2e1f');
+    box(c, 62.6, 22.6, 1.4, 3.6, '#ffd166');
+  } else if (t === 'pent') {
+    wall('#23304a', '#1a2438');
+    box(c, 0, 0, X, 3, '#c9a24a');
+    glass(40, 5, 24, 20);
+    glass(66, 5, 24, 20);
+    box(c, 3, 11, 3, 22, '#c9a24a', 1);
+    box(c, 5, 25, 30, 7, '#f7f2e6', 1.5);
+    box(c, 6, 21.5, 8, 4.5, '#fff', 1.5);
+    box(c, 15, 23, 20, 9, '#7a4fa3', 1.5);
+    box(c, 44, 27, 24, 5, '#d8c8a8', 2);
+    box(c, 43, 23.5, 5, 9, '#c4b18c', 1.5);
+    box(c, 72, 27.5, 13, 1.4, '#c9a24a');
+    box(c, 78, 28, 1.2, 5, '#c9a24a');
+    box(c, 97, 19, 17, 7, '#111', 1);
+    box(c, 95, 25, 21, 2, '#111');
+    box(c, 97, 27, 1.4, 6, '#111');
+    box(c, 112, 27, 1.4, 6, '#111');
+    box(c, 97.6, 23.5, 15.6, 1.3, '#fff');
+    for (const x of [22, 104]) {
+      box(c, x - 0.4, 3, 0.8, 4, '#c9a24a');
+      for (const k of [-3, 0, 3]) dot(c, x + k, 8 + (k ? 0 : 1.5), 1.5, '#ffe9a8');
+    }
+    plantD(c, 91, 33);
+  } else if (t === 'waste') {
+    wall('#8d9a8e', '#748276');
+    box(c, 0, 3, X, 2.4, '#5f6d62');
+    for (const [x, a, b] of [
+      [5, '#2f7a4a', '#54b274'],
+      [22, '#2e6f8f', '#5fa9c7'],
+      [39, '#b5793f', '#d6a261'],
+    ]) {
+      box(c, x, 16, 14, 15, a, 1.5);
+      box(c, x - 1, 14, 16, 3, b, 1);
+      dot(c, x + 3, 32, 1.4, '#222');
+      dot(c, x + 11, 32, 1.4, '#222');
+      box(c, x + 4, 21, 6, 5, '#ffffff66', 1);
+    }
+    box(c, 60, 10, 32, 23, '#4f5b52');
+    for (let y = 12; y < 32; y += 4) box(c, 61, y, 30, 1.2, '#69776c');
+    box(c, 60, 8, 32, 2.4, '#f3a712');
+    for (let x = 62; x < 92; x += 8) box(c, x, 8, 4, 2.4, '#222');
   } else if (t === 'laundry') {
     wall('#d6eef0', '#aed4d8');
     for (let x = 3; x < 44; x += 13) {
@@ -254,8 +316,7 @@ function room(c, t, v, w) {
     tri(c, '#263b4a', X / 2 + 2, 14, X / 2 - 6, 33, X / 2 + 14, 33);
     for (const x of [8, 28, X - 46, X - 26]) glass(x, 16, 14, 9);
   } else if (t === 'stairs') {
-    box(c, 0, 0, X, F, '#cfdcd8');
-    box(c, 0, 24, X, 9, '#b6c8c3');
+    box(c, 0, 0, X, F, '#dfe8e570'); // rooms behind show through
     for (let i = 0; i < 9; i++)
       box(c, 4 + i * 3.2, 30 - i * 3.6, X - 8 - i * 3.2 > 4 ? 4.4 : 4, 3.8, '#7b6a5c');
     c.strokeStyle = '#c8402b';
@@ -337,6 +398,11 @@ function trolley(a, x, y) {
   box(g, x - 3.6, y - 2.6, 7.2, 1.2, '#4a545c');
   dot(g, x - 2.4, y - 0.8, 0.9, '#222');
   dot(g, x + 2.4, y - 0.8, 0.9, '#222');
+  if (a.col === PORTER) {
+    box(g, x - 3.2, y - 9, 6.4, 6.4, '#2f5a3a', 1);
+    box(g, x - 3.7, y - 10, 7.4, 1.6, '#54b274');
+    return;
+  }
   if (!parcels) return box(g, x - 3, y - 7.6, 6, 5, '#8fc3cf', 1);
   box(g, x - 3.2, y - 7, 4, 4.4, '#b5793f');
   box(g, x + 0.8, y - 6, 2.6, 3.4, '#d6a261');
@@ -344,7 +410,7 @@ function trolley(a, x, y) {
 }
 /* Every look and pose sits on one sheet, drawn at exactly the size it appears on screen.
    Copying pixels one for one is far cheaper than resizing hundreds of people each frame. */
-const LOOKS = [...COL, '#c98a2b', '#ffffff']; // the last two are couriers and cleaners
+const LOOKS = [...COL, '#c98a2b', '#ffffff', '#3f6b45', '#20262b', '#ffcf3f']; // couriers, cleaners, porters, inspector, VIPs
 let sheets = [],
   sheet = null;
 function useSheet(scale, settled) {
@@ -523,7 +589,9 @@ function look(r, h, n) {
     Math.min(r.in | 0, Math.floor((r.w * CW) / 8)) +
     (off ? 32 : 0) +
     (d.n0 && !r.n ? 64 : 0) +
-    (r.dirty ? 128 : 0)
+    (r.dirty ? 128 : 0) +
+    ((r.junk || 0) >= FULL ? 512 : (r.junk || 0) >= 60 ? 256 : 0) +
+    (r.hold ? 1024 : 0)
   );
 }
 function paintRoom(r, h, n) {
@@ -532,7 +600,7 @@ function paintRoom(r, h, n) {
     rw = r.w * CW;
   const s = sprite(
     r.t,
-    ((r.id * 7 + r.x) % 12) % ({ office: 6, apt: 4, shop: 7, hotel: 2, garden: 7 }[r.t] || 1),
+    ((r.id * 7 + r.x) % 12) % ({ office: 6, apt: 4, shop: 7, hotel: 2, suite: 2, garden: 7 }[r.t] || 1),
     r.w,
   );
   g.drawImage(s, X, y - s.ex, rw, FH + s.ex);
@@ -553,9 +621,9 @@ function paintRoom(r, h, n) {
       y,
       rw,
       33,
-      d.n0 && !r.n ? (r.t === 'hotel' ? '#13263a66' : '#dfe8e6c8') : `rgba(16,24,58,${0.18 + n * 0.42})`,
+      d.n0 && !r.n ? (d.stay ? '#13263a66' : '#dfe8e6c8') : `rgba(16,24,58,${0.18 + n * 0.42})`,
     );
-  if (d.n0 && !r.n && r.t !== 'hotel') {
+  if (d.n0 && !r.n && !d.stay) {
     box(g, X + rw / 2 - 15, y + 11, 30, 11, '#fff', 2);
     g.fillStyle = '#c8402b';
     g.font = '600 7px Lexend,sans-serif';
@@ -567,6 +635,30 @@ function paintRoom(r, h, n) {
     box(g, X + 13, y + 8, 1.4, 22, '#7a4b32');
     tri(g, '#f4f1ea', X + 10, y + 32, X + 13.7, y + 25, X + 17, y + 32);
   }
+  if (now & 768) {
+    /* bin bags by the door, and a green haze once they smell */
+    const q = X + rw - 9;
+    if (now & 512) box(g, X, y, rw, 33, '#7f9b2e38');
+    dot(g, q, y + 29.5, 3.6, '#2b3338');
+    box(g, q - 0.8, y + 24.6, 1.6, 2, '#2b3338');
+    if (now & 512) {
+      dot(g, q - 6, y + 29.8, 3.2, '#3a444a');
+      dot(g, q - 3, y + 25, 3, '#22292d');
+      for (const [a, b] of [
+        [-8, 19],
+        [-2, 16],
+        [3, 20],
+      ])
+        dot(g, q + a, y + b, 0.8, '#1a2a10');
+    }
+  }
+  if (r.hold) {
+    box(g, X + rw / 2 - 18, y + 11, 36, 11, '#ffcf3f', 2);
+    g.fillStyle = '#3a2a00';
+    g.font = '600 7px Lexend,sans-serif';
+    g.textAlign = 'center';
+    g.fillText('Reserved', X + rw / 2, y + 19);
+  }
 }
 const aim = () => {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -574,6 +666,55 @@ const aim = () => {
   g.scale(shot.z, shot.z);
   g.translate(-shot.x, -shot.y);
 };
+/* a shaft or a staircase; in see-through mode only its outline and numbers stay solid */
+function paintWay(r) {
+  if (r.t === 'stairs') {
+    const s = sprite('stairs', 0, r.w);
+    g.globalAlpha = GFX.clear ? 0.5 : 1;
+    g.drawImage(s, r.x * CW, FY(r.f), r.w * CW, FH);
+    g.globalAlpha = 1;
+    return;
+  }
+  const X = r.x * CW,
+    y = FY(r.hi),
+    H = (r.hi - r.lo + 1) * FH,
+    ex = r.t === 'express',
+    sv = r.t === 'service';
+  if (GFX.clear) g.globalAlpha = 0.16;
+  box(g, X, y, 36, H, ex ? '#3a2a55' : sv ? '#4b4a3a' : '#22343c');
+  box(g, X + 3, y, 30, H, ex ? '#4c3a6e' : sv ? '#626150' : '#2e444e');
+  box(g, X + 17.4, y, 1.2, H, '#0004');
+  g.globalAlpha = 1;
+  if (GFX.clear)
+    for (const e of [0, 34.8]) box(g, X + e, y, 1.2, H, ex ? '#6b4f9c' : sv ? '#7d7b5c' : '#2e444e');
+  for (let f = r.lo; f <= r.hi; f++) {
+    const q = FY(f);
+    if (!GFX.clear) box(g, X, q + 33, 36, 3, '#3d4a52');
+    if (stops(r, f)) {
+      if (GFX.clear) box(g, X + 12, q + 2, 12, 9, '#2e444eb0', 2);
+      g.fillStyle = '#ffffffb0';
+      g.font = '500 6.5px Lexend,sans-serif';
+      g.textAlign = 'center';
+      g.fillText(f === 0 ? 'G' : f < 0 ? 'B' + -f : f, X + 18, q + 9);
+    }
+  }
+  box(g, X + 4, y - 9, 28, 9, '#8b979c', 1);
+  dot(g, X + 18, y - 4.5, 3, '#4a545c');
+}
+/* a repainted room has to go back behind anything in front of it */
+function repaint(r, h, n) {
+  paintRoom(r, h, n);
+  for (const o of items.values()) {
+    if (!isWay(o.t) || o.x >= r.x + r.w || o.x + o.w <= r.x || (o.lo ?? o.f) > r.f || (o.hi ?? o.f) < r.f)
+      continue;
+    g.save();
+    g.beginPath();
+    g.rect(r.x * CW, FY(r.f), r.w * CW, FH);
+    g.clip();
+    paintWay(o);
+    g.restore();
+  }
+}
 /* paint the scene for the current camera, with a margin so small moves need no repaint */
 const MARGIN = 140;
 let shot = { x: 0, y: 0, z: 0, n: 0, wx: '' };
@@ -722,37 +863,15 @@ function paintScene(h, n) {
   }
   /* rooms */
   for (const r of items.values()) {
-    if (D[r.t].shaft) continue;
+    if (isWay(r.t)) continue;
     const y = FY(r.f),
       X = r.x * CW;
     r.seen = -1;
     if (X > Rr || X + r.w * CW < L || y > Bt || y + FH < T - 30) continue;
     paintRoom(r, h, n);
   }
-  /* shafts */
-  for (const r of items.values()) {
-    if (!D[r.t].shaft) continue;
-    const X = r.x * CW,
-      y = FY(r.hi),
-      H = (r.hi - r.lo + 1) * FH,
-      ex = r.t === 'express',
-      sv = r.t === 'service';
-    box(g, X, y, 36, H, ex ? '#3a2a55' : sv ? '#4b4a3a' : '#22343c');
-    box(g, X + 3, y, 30, H, ex ? '#4c3a6e' : sv ? '#626150' : '#2e444e');
-    box(g, X + 17.4, y, 1.2, H, '#0004');
-    for (let f = r.lo; f <= r.hi; f++) {
-      const q = FY(f);
-      box(g, X, q + 33, 36, 3, '#3d4a52');
-      if (stops(r, f)) {
-        g.fillStyle = '#ffffffb0';
-        g.font = '500 6.5px Lexend,sans-serif';
-        g.textAlign = 'center';
-        g.fillText(f === 0 ? 'G' : f < 0 ? 'B' + -f : f, X + 18, q + 9);
-      }
-    }
-    box(g, X + 4, y - 9, 28, 9, '#8b979c', 1);
-    dot(g, X + 18, y - 4.5, 3, '#4a545c');
-  }
+  /* lifts and stairs run in front of the rooms */
+  for (const r of items.values()) if (isWay(r.t)) paintWay(r);
   g = front;
 }
 /* The sky and the painted scene are combined into one finished picture, `base`. A normal frame copies that
@@ -829,7 +948,7 @@ function draw() {
       const some = touch.splice(0, 8).filter((r) => items.has(r.id));
       g = back;
       aim();
-      for (const r of some) paintRoom(r, h, light);
+      for (const r of some) repaint(r, h, light);
       g = base;
       g.setTransform(
         dpr * cam.z,
@@ -839,7 +958,7 @@ function draw() {
         (vw / 2 - cam.x * cam.z) * dpr,
         (vh / 2 - cam.y * cam.z) * dpr,
       );
-      for (const r of some) paintRoom(r, h, light);
+      for (const r of some) repaint(r, h, light);
       g = front;
     }
   }
@@ -871,6 +990,7 @@ function draw() {
       const rest = r.cars.indexOf(c) >= on && !c.load.length;
       const cy = -(c.y + 1) * FH;
       if (cy > Bt || cy + FH < T) continue;
+      if (GFX.clear) g.globalAlpha = 0.45;
       g.strokeStyle = '#0b1418';
       g.lineWidth = 1;
       g.beginPath();
@@ -887,6 +1007,7 @@ function draw() {
         2,
       );
       box(g, X + 6, cy + 7, 24, 23, rest ? '#3c4a50' : c.door > 0 ? '#ffe9a8' : '#c9d9da');
+      g.globalAlpha = 1;
       for (let i = 0; i < Math.min(c.load.length, 8); i++) {
         const a = c.load[i],
           px = X + 8.5 + (i % 5) * 4.6,
@@ -918,10 +1039,24 @@ function draw() {
     const Y = a.f === 0 && (a.x < 0 || a.x > W || !B(0, a.x | 0)) ? 0 : y;
     if (a.sz > 1) trolley(a, a.x * CW + (a.face || 1) * 6.5, Y);
     crowd.push(a, a.x * CW, Y);
+    if (a.tour) tri(g, '#ffcf3f', a.x * CW - 3, Y - 21, a.x * CW + 3, Y - 21, a.x * CW, Y - 17);
   }
   g.save();
   drawCrowd();
   g.restore();
+  /* the collection truck, for an hour around dawn */
+  if (h > 5.6 && h < 6.6 && list('waste').length && wasteOn()) {
+    const k = h - 5.6,
+      X = -180 + (W * CW + 360) * (k < 0.4 ? k * 1.25 : k < 0.6 ? 0.5 : 0.5 + (k - 0.6) * 1.25);
+    box(g, X - 34, -21, 46, 17, '#2f7a4a', 2);
+    box(g, X - 34, -21, 46, 4, '#54b274', 2);
+    box(g, X + 13, -17, 15, 13, '#f4f1ea', 2);
+    box(g, X + 19, -15, 7, 6, '#7fb7c9', 1);
+    for (const w of [-24, 0, 20]) {
+      dot(g, X + w, -3.5, 4, '#222');
+      dot(g, X + w, -3.5, 1.6, '#9aa5a8');
+    }
+  }
   /* crane on the highest point */
   {
     let tf = 0,
@@ -1028,14 +1163,16 @@ function draw() {
   }
   if (ghost && tool) {
     if (tool === 'raze') {
-      const r = items.get(O(ghost.f1, ghost.cx1));
+      const r = items.get(WAY(ghost.f1, ghost.cx1)) || items.get(O(ghost.f1, ghost.cx1));
       if (r)
         box(g, r.x * CW, FY(r.hi ?? r.f), r.w * CW, ((r.hi ?? r.f) - (r.lo ?? r.f) + 1) * FH, '#e4372a88');
       else box(g, ghost.cx1 * CW, FY(ghost.f1), CW, FH, '#e4372a88');
     } else {
       let c = 0,
         e = '';
+      const old = new Set();
       for (const p of plan(tool, ghost)) {
+        if (!p.e) for (const o of p.over || []) old.add(o);
         const y = FY(p.hi ?? p.f),
           H = p.hi !== undefined ? (p.hi - p.lo + 1) * FH : FH;
         if (!p.e) {
@@ -1048,13 +1185,22 @@ function draw() {
           }
         } else e ||= p.e;
         const poor = !p.e && c > S.cash;
-        box(g, p.x * CW, y, p.w * CW, H, p.e || poor ? '#e4372a77' : '#2ec4a055');
+        box(
+          g,
+          p.x * CW,
+          y,
+          p.w * CW,
+          H,
+          p.e || poor ? '#e4372a77' : p.over?.length ? '#ffb34780' : '#2ec4a055',
+        );
         g.strokeStyle = p.e || poor ? '#e4372a' : '#fff';
         g.lineWidth = 1.4;
         g.strokeRect(p.x * CW, y, p.w * CW, H);
       }
       label(
-        ghost.x1 < 0 || ghost.x1 >= W ? 'Edge of your lot' : c ? money(c) : e,
+        ghost.x1 < 0 || ghost.x1 >= W
+          ? 'Edge of your lot'
+          : (old.size ? `Replaces ${old.size}, ` : '') + (c || old.size ? money(c) : e),
         ghost.x1 * CW,
         FY(ghost.f1) - 8,
       );

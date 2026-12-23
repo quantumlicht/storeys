@@ -185,6 +185,21 @@ const MILES = [
       return [k.filter((t) => list(t).length).length, k.length];
     },
   },
+  {
+    id: 'tidy',
+    n: 'Spotless',
+    d: 'Sell 2,000 units of rubbish to the truck in one morning.',
+    r: 150000,
+    v: () => [S.took, 2000],
+  },
+  { id: 'vip', n: 'Guest of honour', d: 'Delight 3 VIP guests.', r: 300000, v: () => [S.vips, 3] },
+  {
+    id: 'sky',
+    n: 'Room at the top',
+    d: 'Have 4 sky suites occupied at once.',
+    r: 400000,
+    v: () => [list('pent').filter((r) => r.n).length, 4],
+  },
   { id: 'high', n: 'Thirty floors up', d: 'Open a room on floor 30.', r: 400000, v: () => [topFloor(), 30] },
   {
     id: 'mill',
@@ -234,7 +249,7 @@ const HOW = {
   3: () =>
     `Keep adding offices and apartments. As the tower fills, give each lift 3 or 4 cars and add a second shaft before queues build up. Add a café when staff cannot find lunch.`,
   4: () =>
-    `Place the metro station directly below your lobby. It is ${D.metro.w} cells wide and brings its own floor. Then extend a lift down to it. Several lifts with 4 or more cars will hold approval up.`,
+    `Place the metro station directly below your lobby. It is ${D.metro.w} cells wide and brings its own floor. Then extend a lift down to it. Below ground you also need a waste room, or floors start to smell. Then pass the inspection: short lift waits, quiet homes, clean floors and somewhere to eat.`,
   5: () =>
     `The observatory needs floor ${D.obs.fmin} or higher, ${D.obs.w} clear cells and about ${money(priceAt('obs', D.obs.fmin))}. Nothing can stand above it, and a lift must reach it. Split floors between lifts to keep waits short.`,
 };
@@ -242,6 +257,14 @@ function needs(n) {
   const g = STAR[n],
     l = [['People', pop(), g.pop, `${pop().toLocaleString('en-US')} of ${g.pop.toLocaleString('en-US')}`]];
   if (g.app) l.push(['Approval', appr(), g.app, `${appr()}%, needs ${g.app}%`]);
+  if (g.visit)
+    l.push([
+      'Inspection',
+      S.passed ? 1 : 0,
+      1,
+      S.passed ? 'Passed' : S.visit ? `Due on day ${S.visit + 1}` : S.marks ? 'Not passed yet' : 'To come',
+      'Passed',
+    ]);
   if (g.has) {
     const open = list(g.has).some(reach);
     l.push([
@@ -261,6 +284,7 @@ function gripes() {
     if (r.mood < 65) add('Long lift waits', 'Add cars or another shaft, or adjust the timetable.');
     if (noise(r)) add('Noise', 'Keep homes and hotel rooms 3 cells from cafés, shops and restaurants.');
     if ((r.hungry || 0) > 3) add('Nowhere to eat', 'Add a café or restaurant.');
+    if (r.smell) add('Rubbish', 'Add a waste room, or run service lift cars at night for the porters.');
     if (r.price === 2) add('High prices', 'Drop them to standard.');
   }
   return [...c].sort((a, b) => b[1][0] - a[1][0]);
@@ -288,21 +312,29 @@ function personAt(wxx, wyy) {
   return best;
 }
 const place = (f) => (f === 0 ? 'street level' : f < 0 ? 'basement ' + -f : 'floor ' + f);
+const agentsFloorSmells = (a) =>
+  [...items.values()].some((r) => r.f === a.f && (r.junk || 0) >= FULL && Math.abs(r.x - a.x) < 10);
 function about(a) {
   a.nm ||= pick(NAMES);
   const to = a.tx < 0 || a.tx >= W ? null : items.get(O(a.tf, Math.floor(a.tx))),
     r = a.rate,
-    role = a.staff
-      ? a.col === COURIER
-        ? 'Courier'
-        : 'Cleaner'
-      : r?.t === 'office'
-        ? `Works on ${place(r.f)}`
-        : r?.t === 'apt'
-          ? `Lives on ${place(r.f)}`
-          : r?.t === 'hotel'
-            ? `Hotel guest, ${place(r.f)}`
-            : 'Visitor',
+    role = a.tour
+      ? a.tour.kind === 'vip'
+        ? 'VIP guest'
+        : 'City inspector'
+      : a.staff
+        ? a.col === COURIER
+          ? 'Courier'
+          : a.col === PORTER
+            ? 'Porter'
+            : 'Cleaner'
+        : r?.t === 'office'
+          ? `Works on ${place(r.f)}`
+          : r?.t === 'apt'
+            ? `Lives on ${place(r.f)}`
+            : D[r?.t]?.stay
+              ? `Hotel guest, ${place(r.f)}`
+              : 'Visitor',
     goal = to ? `${D[to.t].n}, ${place(to.f)}` : 'Home, across town',
     now = {
       walk: 'Walking',
@@ -311,7 +343,20 @@ function about(a) {
       stair: 'On the stairs',
     }[a.st];
   let say;
-  if (a.st === 'wait')
+  if (a.tour)
+    say =
+      a.st === 'wait' && a.w0 > 20
+        ? a.tour.kind === 'vip'
+          ? 'I do not usually wait.'
+          : `Lift, ${Math.round(a.w0)} minutes. Noted.`
+        : smelly && agentsFloorSmells(a)
+          ? 'What is that smell?'
+          : a.st === 'ride'
+            ? 'Smooth enough.'
+            : a.tour.kind === 'vip'
+              ? 'Charming. Let us see the rest.'
+              : 'Let us see how you keep the place.';
+  else if (a.st === 'wait')
     say =
       a.w0 > 70
         ? 'I could have walked home by now.'
@@ -322,6 +367,8 @@ function about(a) {
             : 'Good, no queue.';
   else if (a.st === 'ride') say = a.car && a.car.load.length > 9 ? 'Mind your elbows.' : 'Going nicely.';
   else if (a.st === 'stair') say = 'Good for the legs.';
+  else if (role === 'Porter')
+    say = to?.t === 'waste' ? 'Last load, then tea.' : 'You would not believe what people throw out.';
   else if (role === 'Courier') say = to ? 'Mind the trolley, please.' : 'All delivered.';
   else if (a.wait > 45) say = `I lost ${Math.round(a.wait)} minutes to those lifts.`;
   else
@@ -335,6 +382,8 @@ function about(a) {
         office: 'Plenty on my desk today.',
         apt: 'Shoes off, kettle on.',
         hotel: role === 'Cleaner' ? 'One more room to turn over.' : 'I hope the bed is soft.',
+        suite: role === 'Cleaner' ? 'Two bathrooms. Of course.' : 'I asked for a view.',
+        pent: role === 'Cleaner' ? 'Mind the good glasses.' : 'I could get used to this.',
         laundry: 'Back for fresh sheets.',
         metro: 'I should make the next train.',
       }[to?.t] || 'That is me done for the day.';
