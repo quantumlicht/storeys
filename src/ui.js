@@ -99,12 +99,8 @@ function palette() {
       d = D[t];
     c.scale(3, 3);
     if (t === 'lobby') {
-      box(c, 0, 0, 52, 34, '#f3ead7');
-      box(c, 0, 22, 52, 12, '#dcc7a2');
-      box(c, 0, 0, 52, 3, '#1f8a8c');
-      box(c, 8, 3, 6, 31, '#fff');
-      box(c, 38, 3, 6, 31, '#fff');
-      plantD(c, 26, 34, 1.2);
+      lobbyWall(c, 0, 0, 60, S.star);
+      for (let x = 0; x < 5; x++) lobbyTile(c, x + 1, x * CW, 0, S.star, true);
     } else if (t === 'slab') {
       box(c, 0, 0, 52, 34, '#c4d2d0');
       box(c, 0, 28, 52, 6, '#3d4a52');

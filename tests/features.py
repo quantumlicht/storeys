@@ -29,6 +29,14 @@ with sync_playwright() as p:
     pg.keyboard.press('q');ok('locked rooms explain',E('tool') is None and 'unlocks at 4' in pg.inner_text('#toast'))
     pg.keyboard.press('a');click(1,34,button='right');ok('right click puts the tool down',E('tool') is None)
     ok('no key is used twice',E("new Set(Object.values(KEYS)).size===Object.keys(KEYS).length&&Object.keys(D).every(t=>keyOf(t))"))
+    # the lobby is refitted by itself when a star is earned
+    E("()=>{home();cam.z=2.6;cam.x=43*CW;cam.y=-40}");pg.wait_for_timeout(300)
+    look=lambda:E("()=>{draw();const c=cv.getContext('2d'),r=dpr;let h=0;const d=c.getImageData(wx(32*CW)*r,wy(-34)*r,240,60).data;for(let i=0;i<d.length;i+=16)h=(h*31+d[i])|0;return h}")
+    seen=[look()];E("()=>{while(pop()<80){const r=mk('apt',30,(list('apt').length*6)%84);r.n=8;r.mood=95}rate();agents.length=0}");pg.wait_for_timeout(300);seen.append(look());ok('earning a star refits the lobby',E('S.star')==2 and seen[0]!=seen[1],pg.inner_text('#toast')[:60])
+    E("()=>{for(const r of list('apt'))if(r.f===30)remove(r);built[row(30)].fill(0);dirty=true;$('toast').classList.remove('on')}")
+    for n in range(1,6):
+        E("n=>{S.star=n;stale=true;palette();S.wx='clear'}",n);pg.wait_for_timeout(350);pg.screenshot(path=str(SH/f'lobby{n}.png'));seen.append(look())
+    ok('five different lobbies',len(set(seen[2:]))==5);E("()=>{S.star=1;stale=true;palette();home()}")
     # sections
     ok('everything has exactly one section',E("()=>{const a=SECTIONS.flatMap(s=>s[2]);return a.length===new Set(a).size&&Object.keys(D).every(t=>a.includes(t))&&a.every(t=>D[t])}"))
     pg.click('[data-sec=fun]');ok('a section folds',pg.locator('[data-t=cafe]').count()==0);pg.keyboard.press('c');ok('a key opens its section',pg.locator('[data-t=cafe][aria-pressed=true]').count()==1);pg.keyboard.press('Escape')

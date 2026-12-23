@@ -1117,6 +1117,7 @@ function rate() {
     (!g.visit || S.passed)
   ) {
     S.star++;
+    stale = true; // the lobby is refitted for every star
     if (S.star === 3) {
       S.wasteFrom = dayN() + 3;
       S.nextVip = dayN() + 4;
@@ -1128,8 +1129,8 @@ function rate() {
       .map((d) => d.n.toLowerCase());
     toast(
       S.star === 5
-        ? 'Five stars! Your tower is the finest address in the city.'
-        : `${S.star} stars! Now available: ${nu.join(', ')}.`,
+        ? 'Five stars! Your tower is the finest address in the city, with a lobby to match.'
+        : `${S.star} stars! Your lobby has been refitted, and you can now build: ${nu.join(', ')}.`,
       6000,
     );
     if (S.star === 5) menu('win');

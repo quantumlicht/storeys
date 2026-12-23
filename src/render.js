@@ -50,6 +50,183 @@ const lampD = (c, x) => {
   box(c, x - 0.5, 3, 1, 4, '#556');
   tri(c, '#ffd166', x - 4, 10, x - 2, 6, x + 2, 6, x + 4, 10);
 };
+/* ---------- the lobby: one refit per star, from bare plaster to brass and stone ---------- */
+const LOBBIES = [
+  0,
+  { n: 'Plain plaster', wall: '#dfe1da', low: '#c9ccc3', floor: '#b3b6ae', top: '#9aa39f' },
+  { n: 'Fresh paint', wall: '#f3ead7', low: '#dcc7a2', floor: '#cdb48a', top: '#1f8a8c' },
+  { n: 'Timber and brick', wall: '#e9c9a0', low: '#a9683f', floor: '#7d4a2c', top: '#5a3220' },
+  { n: 'Green marble', wall: '#2f6457', low: '#234c43', floor: '#e6ddc6', top: '#c9a24a' },
+  { n: 'Ivory and brass', wall: '#f7f0de', low: '#2b3557', floor: '#1d2540', top: '#d8ab45' },
+];
+function lobbyWall(c, X, y, w, star) {
+  const k = LOBBIES[star];
+  box(c, X, y, w, FH, k.wall);
+  box(c, X, y + 22, w, 11, k.low);
+  box(c, X, y, w, 3, k.top);
+  if (star > 2) box(c, X, y + 30.5, w, 2.5, k.floor);
+  if (star > 3) {
+    box(c, X, y + 21.2, w, 0.9, k.top);
+    box(c, X, y + 4, w, 0.6, k.top);
+  }
+}
+/* one tile of detail at (X, y); wide pieces are drawn only where the next tile is lobby too */
+function lobbyTile(c, x, X, y, star, wide) {
+  c.save();
+  c.translate(X, y);
+  const k = LOBBIES[star],
+    m = x % 20;
+  if (star === 3 && x % 2)
+    for (const [a, b] of [
+      [1, 7],
+      [6, 11],
+      [2, 15],
+      [7, 19],
+    ])
+      box(c, a, b, 4, 1.6, '#d3a878');
+  if (star === 4) {
+    c.strokeStyle = '#6fa394';
+    c.lineWidth = 0.5;
+    c.beginPath();
+    c.moveTo(0, 8 + (x % 3) * 4);
+    c.quadraticCurveTo(6, 5 + (x % 4) * 4, 12, 11 + (x % 5) * 2);
+    c.stroke();
+  }
+  if (star === 5) {
+    c.strokeStyle = '#d8ab4590';
+    c.lineWidth = 0.6;
+    c.strokeRect(2, 7, 8, 12);
+    tri(c, '#d8ab45', 6, 23.5, 9, 26.5, 6, 29.5, 3, 26.5);
+  }
+  /* pillars */
+  if (x % 5 === 2) {
+    if (star === 1) box(c, 4, 3, 3.4, 30, '#b9beb6');
+    if (star === 2) {
+      box(c, 3, 3, 5, 30, '#fffaf0');
+      box(c, 7, 3, 1.4, 30, '#cbb58d');
+    }
+    if (star === 3) {
+      box(c, 3, 3, 6, 30, '#7d4a2c');
+      box(c, 4.2, 3, 1.4, 30, '#a9683f');
+    }
+    if (star > 3) {
+      const shaft = star === 4 ? '#f1ead8' : '#fffdf6';
+      box(c, 3, 5, 6, 27, shaft);
+      for (const a of [4.6, 6.8]) box(c, a, 7, 0.6, 22, '#cdbf9c');
+      box(c, 1.6, 3, 8.8, 2.6, k.top);
+      box(c, 1.6, 30.4, 8.8, 2.6, k.top);
+    }
+  }
+  /* lights */
+  if (x % 10 === 0) {
+    if (star === 1) {
+      box(c, 5.6, 3, 0.8, 5, '#555');
+      dot(c, 6, 9, 1.7, '#fff1b8');
+    }
+    if (star === 2) lampD(c, 6);
+    if (star === 3)
+      for (const [a, b] of [
+        [1, 9],
+        [6, 12],
+        [11, 9],
+      ]) {
+        box(c, a - 0.3, 3, 0.6, b - 4, '#3a2417');
+        dot(c, a, b, 2, '#ffc56b');
+      }
+    if (star > 3) {
+      box(c, 5.7, 3, 0.7, 4, k.top);
+      for (const [r, b] of star === 4
+        ? [[6, 8]]
+        : [
+            [8, 8],
+            [5, 11.5],
+          ]) {
+        box(c, 6 - r, b, r * 2, 1, k.top);
+        for (let a = -r; a <= r; a += r / 2) {
+          dot(c, 6 + a, b - 0.8, 0.9, star === 5 ? '#ff9d3c' : '#fff3c4');
+          tri(c, star === 5 ? '#6fb3cf' : '#e9f6ff', 6 + a - 0.8, b + 1, 6 + a + 0.8, b + 1, 6 + a, b + 3.4);
+        }
+      }
+    }
+  }
+  /* greenery grows grander too */
+  if (x % 10 === 5 && !(star === 5 && m === 15)) {
+    if (star === 1) {
+      box(c, 3.4, 27.5, 5, 5.5, '#8b9189', 1);
+      box(c, 4.4, 25.6, 3, 2, '#e9ebe4');
+    } else if (star < 4) plantD(c, 6, 33, star === 3 ? 1.15 : 1);
+    else {
+      box(c, 2.6, 27, 6.8, 6, k.top, 1);
+      box(c, 5.5, 20, 1, 8, '#6d452d');
+      dot(c, 6, 18, 4.6, '#2f8f5b');
+      dot(c, 4.6, 16.8, 2.2, '#54b274');
+    }
+  }
+  /* somewhere to sit */
+  if (m === 3 && wide) {
+    if (star === 1)
+      for (const a of [2, 11]) {
+        box(c, a, 26, 6, 1.2, '#6b7470');
+        box(c, a, 20.5, 1.1, 6, '#6b7470');
+        box(c, a + 0.4, 27, 0.9, 6, '#4a524e');
+        box(c, a + 4.7, 27, 0.9, 6, '#4a524e');
+      }
+    if (star > 1) {
+      const cloth = ['', '', '#1f8a8c', '#c65f3f', '#8b2f3c', '#3b4a86'][star];
+      box(c, 1, 22.5, 21, 6, cloth, 2);
+      box(c, 0, 25, 3.4, 7, cloth, 1.4);
+      box(c, 19.6, 25, 3.4, 7, cloth, 1.4);
+      box(c, 2.6, 26.6, 17.6, 4.6, '#ffffff30', 1.2);
+      if (star > 3) box(c, 0.6, 31.6, 21.8, 1.2, k.top);
+    }
+  }
+  /* a centrepiece every twenty tiles */
+  if (m === 13 && wide) {
+    if (star === 1) {
+      box(c, 1, 10, 20, 8, '#f6f6f0');
+      box(c, 3, 12, 11, 1, '#8b9189');
+      box(c, 3, 14.6, 15, 1, '#8b9189');
+    }
+    if (star === 2) {
+      box(c, 1, 8, 20, 10, '#fff');
+      box(c, 2.4, 9.4, 17.2, 7.2, '#7fd1c7');
+      tri(c, '#1f8a8c', 2.4, 16.6, 8, 11, 12, 14.6, 15, 12, 19.6, 16.6);
+      dot(c, 16, 11.4, 1.2, '#ffd166');
+    }
+    if (star === 3) {
+      box(c, 0, 21.4, 23, 2.2, '#3a2417');
+      box(c, 1, 23.4, 21, 9.6, '#c98f5a');
+      for (let a = 3; a < 21; a += 4) box(c, a, 24.6, 0.8, 7.4, '#a9683f');
+      box(c, 9, 18.6, 5, 3, '#ffd166', 1);
+    }
+    if (star === 4) {
+      for (const a of [0, 12]) {
+        box(c, a, 11, 10, 13, k.top);
+        dot(c, a + 5, 11, 5, k.top);
+        box(c, a + 1.2, 11, 7.6, 11.8, '#cfe8e4');
+        dot(c, a + 5, 11, 3.8, '#cfe8e4');
+        tri(c, '#ffffffa0', a + 2, 22, a + 6, 9, a + 8, 9, a + 4, 22);
+      }
+    }
+    if (star === 5) {
+      /* a stone fountain */
+      box(c, 1, 28.5, 22, 4.5, '#e8dcc0', 1.4);
+      box(c, 2.4, 28, 19.2, 1.4, '#7fc4d6');
+      box(c, 10.6, 18, 2.8, 10.5, '#e8dcc0');
+      box(c, 6, 20.4, 12, 1.8, '#d8ab45', 0.9);
+      c.strokeStyle = '#a9dcea';
+      c.lineWidth = 0.9;
+      for (const d of [-1, 1]) {
+        c.beginPath();
+        c.moveTo(12, 17.6);
+        c.quadraticCurveTo(12 + d * 5, 11, 12 + d * 8, 28);
+        c.stroke();
+      }
+      dot(c, 12, 16.6, 1.6, '#d8ab45');
+    }
+  }
+  c.restore();
+}
 /* every room is a stage set 36px high: wall, wainscot shadow, props, floor slab */
 function room(c, t, v, w) {
   const X = w * CW,
@@ -810,9 +987,7 @@ function paintScene(h, n) {
     strips(
       (x) => B(f, x) === 2 && !O(f, x),
       (X, w) => {
-        box(g, X, y, w, FH, '#f3ead7');
-        box(g, X, y + 22, w, 11, '#dcc7a2');
-        box(g, X, y, w, 3, '#1f8a8c');
+        lobbyWall(g, X, y, w, S.star);
       },
     );
     strips(
@@ -830,17 +1005,7 @@ function paintScene(h, n) {
         if (x % 6 === 3) box(g, X + 4, y, 2.4, 33, f < 0 ? '#97a4aa' : '#dbe5e2');
         continue;
       }
-      if (x % 5 === 2) {
-        box(g, X + 3, y + 3, 5, 30, '#fffaf0');
-        box(g, X + 7, y + 3, 1.4, 30, '#cbb58d');
-      }
-      if (x % 10 === 5) plantD(g, X + 6, y + 33);
-      if (x % 10 === 0) {
-        g.save();
-        g.translate(X + 6, y);
-        lampD(g, 0);
-        g.restore();
-      }
+      lobbyTile(g, x, X, y, S.star, B(f, x + 1) === 2 && !O(f, x + 1) && !WAY(f, x) && !WAY(f, x + 1));
     }
     strips(
       (x) => B(f, x),
