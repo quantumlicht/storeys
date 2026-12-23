@@ -17,7 +17,7 @@ with sync_playwright() as p:
         pg.goto((pathlib.Path(__file__).resolve().parents[1]/'index.html').as_uri());pg.wait_for_timeout(200);pg.evaluate(HELP)
         kinds=pg.evaluate('Object.keys(D)');rooms=[k for k in kinds if k not in('lobby','slab')]
         for i in range(N):
-            f,x=rnd.choice([rnd.randint(-5,8),rnd.randint(-5,40)]),rnd.randint(0,89)
+            f,x=rnd.choice([rnd.randint(-5,8),rnd.randint(-15,100)]),rnd.randint(0,89)
             js=rnd.choices([
                 lambda:f"put('lobby',0,{rnd.randint(0,40)},0,{rnd.randint(40,89)})",
                 lambda:f"put('slab',{f},{x},{f+rnd.randint(0,3)},{min(89,x+rnd.randint(0,30))})",

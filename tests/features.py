@@ -32,7 +32,7 @@ with sync_playwright() as p:
     # the lobby is refitted by itself when a star is earned
     E("()=>{home();cam.z=2.6;cam.x=43*CW;cam.y=-40}");pg.wait_for_timeout(300)
     look=lambda:E("()=>{draw();const c=cv.getContext('2d'),r=dpr;let h=0;const d=c.getImageData(wx(32*CW)*r,wy(-34)*r,240,60).data;for(let i=0;i<d.length;i+=16)h=(h*31+d[i])|0;return h}")
-    seen=[look()];E("()=>{while(pop()<80){const r=mk('apt',30,(list('apt').length*6)%84);r.n=8;r.mood=95}rate();agents.length=0}");pg.wait_for_timeout(300);seen.append(look());ok('earning a star refits the lobby',E('S.star')==2 and seen[0]!=seen[1],pg.inner_text('#toast')[:60])
+    seen=[look()];E("()=>{while(pop()<STAR[2].pop){const r=mk('apt',30,(list('apt').length*6)%84);r.n=8;r.mood=95}rate();agents.length=0}");pg.wait_for_timeout(300);seen.append(look());ok('earning a star refits the lobby',E('S.star')==2 and seen[0]!=seen[1],pg.inner_text('#toast')[:60])
     E("()=>{for(const r of list('apt'))if(r.f===30)remove(r);built[row(30)].fill(0);dirty=true;$('toast').classList.remove('on')}")
     for n in range(1,6):
         E("n=>{S.star=n;stale=true;palette();S.wx='clear'}",n);pg.wait_for_timeout(350);pg.screenshot(path=str(SH/f'lobby{n}.png'));seen.append(look())
@@ -87,6 +87,16 @@ with sync_playwright() as p:
     pg.wait_for_timeout(100);E("()=>{for(let i=0;i<25;i++)trip(0,30,18,42,null,()=>{});for(let i=0;i<150;i++)step(.5);sel=0;who=null;$('toast').classList.remove('on');cam.z=1.9;cam.x=48*CW;cam.y=-13.4*FH;ui()}");pg.wait_for_timeout(400);pg.screenshot(path=str(SH/'sky.png'))
     ok('it saves',E("()=>{load(JSON.parse(JSON.stringify(dump())));return hubs.has(13)}"))
     ok('removing it is safe',E("()=>{for(let i=0;i<20;i++)trip(13,41,0,20,null,()=>{});for(let i=0;i<20;i++)step(.5);for(let x=40;x<55;x++)if(B(13,x)===2&&!WAY(13,x))demolish(13,x);for(let i=0;i<900;i++)step(.5);const e=list('express')[0];return !hubs.has(13)&&!stops(e,13)&&B(13,41)===1&&!e.q[13]&&!agents.some(a=>a.w0>140)}"))
+    # height, depth, old saves and the star clock
+    r=E("""()=>{sampleTower();speed=0;S.star=4;S.cash=1e9;S.nextAsk=S.nextVip=S.wasteFrom=1e6;const col=(a,b)=>{for(let f=a;f<=b;f++)for(let x=40;x<52;x++)built[row(f)][x]||=1};col(1,100);dirty=true;
+      const at=(t,f,x)=>plan(t,{x0:x+D[t].w/2,x1:x+D[t].w/2,cx0:x,cx1:x,f0:f,f1:f})[0];const a=at('office',100,40),b=at('office',101,40);commit([a]);return [a.e,b.e,!!O(100,42),check('obs',29,40).e]}""")
+    ok('floor 100 is the limit',not r[0] and bool(r[1]) and r[2] and '30' in r[3],r)
+    r=E("""()=>{const c0=S.cash;for(let f=-1;f>=-15;f--)commit(plan('slab',{x0:44,x1:49,cx0:44,cx1:49,f0:f,f1:f}));const d=[S.deep,check('slab',-16,44).e,Math.round(S.cash-c0)];const c=S.cash;commit(plan('slab',{x0:43,x1:43,cx0:43,cx1:43,f0:-1,f1:-1}));d.push(S.cash<c);load(JSON.parse(JSON.stringify(dump())));d.push(S.deep,B(-15,45),B(100,45),B(0,45));return d}""")
+    ok('basement 15 is the limit, finds pay once, both ends save',r[0]==-15 and bool(r[1]) and r[2]>800000 and r[3] and r[4:]==[-15,1,1,2],r);pg.evaluate("$('toast').classList.remove('on');cam.z=1.1;cam.x=46*CW;cam.y=270;stale=true");pg.wait_for_timeout(300);pg.screenshot(path=str(SH/'deep.png'))
+    r=E("""()=>{sampleTower();speed=0;const now=JSON.parse(JSON.stringify(dump()));const rooms=now.i.length,g=now.g;delete now.lo;delete now.S.dp;now.g=g.slice(10,56);now.S.star=4;load(now);return [items.size===rooms,B(0,40),B(-1,40),B(1,40),list('office').every(reach),S.star]}""")
+    ok('saves from the old depth line up',r==[True,2,0,1,True,4],r)
+    r=E("""()=>{sampleTower();speed=0;S.star=2;S.hold=0;for(let i=0;pop()<STAR[3].pop;i++){const r=mk('apt',30+(i/14|0),(i%14)*6);r.n=8;r.mood=95}const o=[];for(let i=0;i<20;i++)rate();o.push(S.hold,S.star);const h=homes();h.forEach(r=>r.mood=5);rate();o.push(S.hold);h.forEach(r=>r.mood=95);for(let i=0;i<24;i++)rate();o.push(S.star);rate();o.push(S.star);for(const r of list('apt'))if(r.f>=30)remove(r);return o}""")
+    ok('a star must be held for a full day',r==[20,2,0,2,3],r)
     # businesses: queue, turn away, verdicts and complaints
     E("()=>{sampleTower();speed=0;S.star=2;S.nextAsk=1e6;S.cash=1e6;cards=[];$('ask').hidden=true;while(hour()<9)step(.5);const c=list('cafe')[0];window.C=c;let back=0;for(let i=0;i<30;i++)visit(null,c,()=>back++);window.done=()=>back;home();cam.z=2;cam.x=(c.x)*CW;cam.y=-60;sel=c.id;ui()}")
     ok('fills up, queues, then turns away',E("C.in===14&&C.line.length===LINE&&C.away>=10"),E("[C.in,C.line.length,C.away]"));pg.wait_for_timeout(400);pg.screenshot(path=str(SH/'queue.png'))

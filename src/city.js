@@ -166,6 +166,7 @@ const MILES = [
     r: 75000,
     v: () => [Math.max(0, ...[1, 2, 3].filter((f) => built[row(-f)].some((v) => v))), 3],
   },
+  { id: 'deeper', n: 'Gold at the bottom', d: 'Dig to basement 15.', r: 300000, v: () => [-S.deep, 15] },
   { id: 'tall', n: 'Above the skyline', d: 'Open a room on floor 15.', r: 100000, v: () => [topFloor(), 15] },
   { id: 'nights', n: 'Full house', d: 'Host 20 hotel stays in one day.', r: 100000, v: () => [S.nights, 20] },
   {
@@ -209,7 +210,16 @@ const MILES = [
     v: () => [Math.max(0, S.days.at(-1)?.[0] || 0), 1e6],
   },
   { id: 'city', n: 'A city in a tower', d: 'Reach 2,000 people.', r: 1000000, v: () => [pop(), 2000] },
-  { id: 'peak', n: 'Top of the sky', d: 'Open a room on floor 40.', r: 1500000, v: () => [topFloor(), 40] },
+  { id: 'peak', n: 'Forty floors up', d: 'Open a room on floor 40.', r: 750000, v: () => [topFloor(), 40] },
+  {
+    id: 'cloud',
+    n: 'Above the clouds',
+    d: 'Open a room on floor 70.',
+    r: 2000000,
+    v: () => [topFloor(), 70],
+  },
+  { id: 'town', n: 'A vertical town', d: 'Reach 5,000 people.', r: 3000000, v: () => [pop(), 5000] },
+  { id: 'hundred', n: 'One hundred', d: 'Open a room on floor 100.', r: 5000000, v: () => [topFloor(), 100] },
 ];
 function milestones() {
   const got = MILES.filter((m) => {
@@ -245,13 +255,13 @@ function nextMile() {
 /* ---------- objectives: how to reach each star, and what is dragging approval down ---------- */
 const HOW = {
   2: () =>
-    'Lay a lobby, run a lift up from it, and fill the floors on both sides with offices: they are quickest, at 8 people each. Ten offices will do it. Add a café for lunch and a second lift car for the morning rush.',
+    'Lay a lobby, run a lift up from it, and fill the floors on both sides with offices: they are quickest, at 8 people each. Fifteen offices will do it. Add a café for lunch and a second lift car for the morning rush.',
   3: () =>
     `Keep adding offices and apartments. As the tower fills, give each lift 3 or 4 cars and add a second shaft before queues build up. Add a café when staff cannot find lunch.`,
   4: () =>
     `Place the metro station directly below your lobby. It is ${D.metro.w} cells wide and brings its own floor. Then extend a lift down to it. Below ground you also need a waste room, or floors start to smell. Then pass the inspection: short lift waits, quiet homes, clean floors and somewhere to eat.`,
   5: () =>
-    `The observatory needs floor ${D.obs.fmin} or higher, ${D.obs.w} clear cells and about ${money(priceAt('obs', D.obs.fmin))}. Nothing can stand above it, and a lift must reach it. To keep waits short, build a sky lobby halfway up: an express lift brings people to it and local lifts take over.`,
+    `The observatory needs floor ${D.obs.fmin} or higher, ${D.obs.w} clear cells and about ${money(priceAt('obs', D.obs.fmin))}. Nothing can stand above it, and a lift must reach it. VIPs come once you have a hotel suite: give them what they ask for. To keep waits short, build a sky lobby halfway up: an express lift brings people to it and local lifts take over.`,
 };
 function needs(n) {
   const g = STAR[n],
@@ -265,6 +275,14 @@ function needs(n) {
       S.passed ? 'Passed' : S.visit ? `Due on day ${S.visit + 1}` : S.marks ? 'Not passed yet' : 'To come',
       'Passed',
     ]);
+  if (g.vips)
+    l.push([
+      'Delighted VIPs',
+      Math.min(S.vips, g.vips),
+      g.vips,
+      `${Math.min(S.vips, g.vips)} of ${g.vips}`,
+      String(g.vips),
+    ]);
   if (g.has) {
     const open = list(g.has).some(reach);
     l.push([
@@ -274,6 +292,14 @@ function needs(n) {
       open ? 'Open' : list(g.has).length ? 'Built, not connected' : 'Not built',
     ]);
   }
+  if (g.hold)
+    l.push([
+      'All of this, without a break',
+      S.hold,
+      g.hold,
+      `${S.hold} of ${g.hold} hours`,
+      `${g.hold} hours`,
+    ]);
   return l;
 }
 function gripes() {

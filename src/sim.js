@@ -6,8 +6,8 @@ const $ = (i) => document.getElementById(i),
   pick = (a) => a[(R() * a.length) | 0],
   clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const W = 90, // lot width; saves from narrower lots load with the new space on the right
-  LO = -5,
-  HI = 40,
+  LO = -15,
+  HI = 100,
   CW = 12,
   FH = 36,
   SLAB = 500,
@@ -188,7 +188,7 @@ const D = {
     c: 60000,
     s: 2,
     shaft: 1,
-    span: 45,
+    span: 60,
     cap: 12,
     v: 0.5,
     car: 30000,
@@ -200,7 +200,7 @@ const D = {
     c: 150000,
     s: 3,
     shaft: 1,
-    span: 99,
+    span: 120,
     cap: 24,
     v: 1.3,
     car: 60000,
@@ -227,18 +227,19 @@ const D = {
     seat: 90,
     fee: 900,
     vis: 80,
-    fmin: 20,
+    fmin: 30,
     uniq: 1,
-    d: 'Floor 20 or higher, with nothing above. Needed for five stars.',
+    d: 'Floor 30 or higher, with nothing above. Needed for five stars.',
   },
 };
+/* hold: hours that every other requirement has to stay met before the star is awarded */
 const STAR = [
   0,
   {},
-  { pop: 80 },
-  { pop: 250, app: 55 },
-  { pop: 550, app: 60, has: 'metro', visit: 1 },
-  { pop: 1000, app: 65, has: 'obs' },
+  { pop: 120 },
+  { pop: 400, app: 60, hold: 24 },
+  { pop: 1000, app: 65, has: 'metro', visit: 1, hold: 48 },
+  { pop: 2500, app: 70, has: 'obs', vips: 2, hold: 72 },
 ];
 const TAX = [0, 0, 0.1, 0.2, 0.3, 0.35]; // share of rent, by star rating
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -281,9 +282,11 @@ const isOpen = (r) => {
 };
 const money = (n) =>
   (n < 0 ? '−$' : '$') +
-  (Math.abs(n) >= 1e6
-    ? (Math.abs(n) / 1e6).toFixed(2) + 'M'
-    : Math.round(Math.abs(n)).toLocaleString('en-US'));
+  (Math.abs(n) >= 1e9
+    ? (Math.abs(n) / 1e9).toFixed(2) + 'B'
+    : Math.abs(n) >= 1e6
+      ? (Math.abs(n) / 1e6).toFixed(2) + 'M'
+      : Math.round(Math.abs(n)).toLocaleString('en-US'));
 function book(k, v) {
   if (!Number.isFinite(v)) return; // one bad figure must never spoil the accounts
   S.cash += v;
@@ -322,6 +325,8 @@ function blank() {
     vip: null,
     lastVip: '',
     vips: 0,
+    hold: 0,
+    deep: 0,
     ask: null,
   };
   built = [];
@@ -799,9 +804,21 @@ const at = (t, fn) => {
 };
 const live = (r) => items.has(r.id),
   mid = (r) => r.x + rnd(0.8, r.w - 0.8);
+/* half of all travellers would take the metro, but only as many as its lifts can carry; the rest use the street */
+function metroShare(m) {
+  let below = 0,
+    street = 0;
+  for (const r of items.values()) {
+    if (!r.cars || r.t === 'service') continue;
+    const n = running(r) * D[r.t].cap;
+    if (stops(r, 0)) street += n;
+    if (stops(r, m.f)) below += n;
+  }
+  return 0.5 * clamp((below / (street || 1)) * 1.6, 0.08, 1);
+}
 function door() {
   const m = list('metro')[0];
-  if (m && R() < 0.5 && reach(m)) return [m.f, mid(m)];
+  if (m && R() < metroShare(m) && reach(m)) return [m.f, mid(m)];
   return [0, R() < 0.5 ? -9 : W + 9];
 }
 const fromStreet = (r, done) => {
@@ -1138,15 +1155,25 @@ const appr = () => {
   const l = homes().filter((r) => r.n);
   return l.length ? Math.round(l.reduce((a, r) => a + eff(r) * r.n, 0) / l.reduce((a, r) => a + r.n, 0)) : 0;
 };
+const meets = (g) =>
+  pop() >= g.pop &&
+  appr() >= (g.app || 0) &&
+  (!g.has || list(g.has).some(reach)) &&
+  (!g.visit || S.passed) &&
+  S.vips >= (g.vips || 0);
 function rate() {
   const g = STAR[S.star + 1];
   if (!g) return;
-  if (
-    pop() >= g.pop &&
-    appr() >= (g.app || 0) &&
-    (!g.has || list(g.has).some(reach)) &&
-    (!g.visit || S.passed)
-  ) {
+  if (!meets(g)) {
+    if (S.hold > 5)
+      toast(
+        `The ${S.star + 1}-star clock is back to zero: ${pop() < g.pop ? 'the population' : appr() < (g.app || 0) ? 'approval' : 'a requirement'} slipped.`,
+      );
+    S.hold = 0;
+  } else if (++S.hold === 1 && g.hold)
+    toast(`You meet every requirement for ${S.star + 1} stars. Keep it up for ${g.hold} hours.`, 6000);
+  if (S.hold > (g.hold || 0)) {
+    S.hold = 0;
     S.star++;
     stale = true; // the lobby is refitted for every star
     if (S.star === 3) {
@@ -1175,6 +1202,9 @@ function advice() {
     )[0];
   if (v) return `${D[v.t].n} on floor ${v.f < 0 ? 'B' + -v.f : v.f} cannot be reached. ${cutOff(v)}`;
   const l = it.filter((r) => D[r.t].shaft).sort((a, b) => b.waits - a.waits)[0];
+  const mt = list('metro')[0];
+  if (mt && l && l.waits > 12 && metroShare(mt) < 0.3)
+    return `Too few lifts reach the metro, so most people squeeze in from the street. Extend more of them down to B${-mt.f}.`;
   if (S.star >= 3 && !hubs.size && topFloor() >= 16 && l && l.waits > 15)
     return 'The tower is tall enough for a sky lobby (J): put one around floor 10 to 15, run an express lift to it, and let shorter lifts take over from there.';
   if (
@@ -1285,7 +1315,7 @@ const bare = (f, x, w) => {
   return n * (f ? SLAB : LOBBY);
 };
 /* building high costs more: 4% per floor above the fifth */
-const priceAt = (t, f) => Math.round((D[t].c * (1 + 0.04 * Math.max(0, f - 5))) / 100) * 100;
+const priceAt = (t, f) => Math.round((D[t].c * (1 + 0.04 * Math.max(0, f - 5, -f - 3))) / 100) * 100;
 /* missing tiles, three at most on each side, between a new room and the rest of its floor */
 function gaps(f, x, w) {
   const out = [];
@@ -1420,6 +1450,32 @@ function plan(t, p) {
     }
   return out;
 }
+/* the first time the tower reaches a new depth, the diggers find something */
+const FINDS = [
+  [0, 'Clay, and a very surprised mole.'],
+  [8000, 'A biscuit tin of old banknotes.'],
+  [0, 'Someone’s cellar wall. No cellar.'],
+  [20000, 'A crate of sealed cider. A collector buys the lot.'],
+  [15000, 'A brass diving helmet, far from any sea.'],
+  [0, 'An underground stream, now politely redirected.'],
+  [45000, 'The clock from the station that stood here. The museum pays well.'],
+  [0, 'Bedrock. The foreman takes a photo.'],
+  [60000, 'A seam of blue crystal, sold to a jeweller.'],
+  [120000, 'A fossil as long as a bus. Two universities bid for it.'],
+  [0, 'It is warm down here, and quiet.'],
+  [90000, 'A vault with no door. Inside: silver spoons.'],
+  [0, 'A smooth stone sphere. Nobody will say what it is.'],
+  [150000, 'An uncut emerald the size of a fist.'],
+  [400000, 'The bottom. A carved gold mask looks back at you.'],
+];
+function dig() {
+  while (S.deep > LO && built[row(S.deep - 1)].some((v) => v)) {
+    S.deep--;
+    const [pay, what] = FINDS[-S.deep - 1];
+    if (pay) book('One-offs', pay);
+    toast(`Basement ${-S.deep}: ${what}${pay ? ' ' + money(pay) + '.' : ''}`, 5000);
+  }
+}
 function commit(pl) {
   let n = 0,
     sum = 0,
@@ -1479,6 +1535,7 @@ function commit(pl) {
     n++;
   }
   if (add.length) undo.push({ add, gone });
+  dig();
   if (n) sound(D[pl[0].t].cell ? 'slab' : D[pl[0].t].shaft || pl[0].t === 'stairs' ? 'steel' : 'build');
   else if (err) {
     sound('nope');
@@ -1589,7 +1646,10 @@ function dump() {
       nv: S.nextVip,
       vp: S.vip,
       vc: S.vips,
+      hl: S.hold,
+      dp: S.deep,
     },
+    lo: LO,
     g: built.map((a) => [...a].join('')),
     i: [...items.values()].map((r) => ({
       t: r.t,
@@ -1670,9 +1730,19 @@ function load(o) {
   const v = VIPS.find((v) => v.id === o.S.vp?.id),
     vd = Math.round(num(o.S.vp?.day, 0, 1e6, 0));
   if (v && (vd > dayN() || (vd === dayN() && hour() < 16))) S.vip = { id: v.id, day: vd };
-  o.g.slice(0, HI - LO + 1).forEach((s, i) => {
-    for (let x = 0; x < W; x++) built[i][x] = num(s[x], 0, 2, 0);
+  /* rows are counted from the lowest basement, which was 5 before towers could go deeper */
+  const from = Math.round(num(o.lo, LO, 0, -5));
+  S.deep = 0;
+  o.g.forEach((s, i) => {
+    const f = from + i;
+    if (f > HI) return;
+    for (let x = 0; x < W; x++) {
+      built[row(f)][x] = num(s[x], 0, 2, 0);
+      if (f < S.deep && built[row(f)][x]) S.deep = f;
+    }
   });
+  S.deep = Math.min(S.deep, Math.round(num(o.S.dp, LO, 0, 0)));
+  S.hold = Math.round(num(o.S.hl, 0, 100, 0));
   const h = hour(),
     we = wkend();
   for (const r of o.i) {

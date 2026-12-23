@@ -18,10 +18,12 @@ An express lift stops at the street, basements, every 10th floor and any floor w
 
 | Stars | Population | Approval | Also needed |
 |---|---|---|---|
-| 2 | 80 | | |
-| 3 | 250 | 55% | |
-| 4 | 550 | 60% | Metro station, connected, and a passed inspection |
-| 5 | 1,000 | 65% | Observatory, connected |
+| 2 | 120 | | |
+| 3 | 400 | 60% | All held for 24 hours |
+| 4 | 1,000 | 65% | Metro station and a passed inspection, held for 48 hours |
+| 5 | 2,500 | 70% | Observatory and two delighted VIPs, held for 72 hours |
+
+Towers can rise to floor 100 and go down to basement 15.
 
 ## Code
 
@@ -41,7 +43,7 @@ Raise the `?v=` number on every script and the stylesheet in `index.html`, so br
 
 ## Tests
 
-New games start on an empty lot; the tests load a small ready-made tower from `tests/sample.js`. `python3 tests/playtest.py blank` plays from nothing, and `python3 tests/features.py` clicks through each feature.
+New games start on an empty lot. `tests/playtest.py` plays one from nothing to five stars with the builder in `tests/builder.js`; other tests load a small ready-made tower from `tests/sample.js`. `python3 tests/features.py` clicks through each feature.
 
 `python3 tests/fuzz.py` builds, demolishes and reloads at random to catch freezes, and names the action that caused one.
 

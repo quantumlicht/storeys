@@ -245,6 +245,8 @@ function ui() {
         D[G.has].n,
         list(G.has).some(reach) ? 'Open' : list(G.has).length ? 'Not connected' : 'Needed',
       ]);
+    if (G.vips) l.push([S.vips >= G.vips, 'Delighted VIPs', `${Math.min(S.vips, G.vips)} / ${G.vips}`]);
+    if (G.hold) l.push([false, 'Held for', `${S.hold} / ${G.hold} h`]);
     const s = l.map(([o, n, v]) => `<li class="${o ? 'ok' : ''}"><span>${n}</span>${v}</li>`).join('');
     if ($('gl').dataset.s !== s) $('gl').innerHTML = $('gl').dataset.s = s;
   } else {

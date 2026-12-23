@@ -943,13 +943,17 @@ function paintScene(h, n) {
     box(g, L, 0, Rr - L, Bt + 10, '#70493a');
     box(g, L, 0, Rr - L, 7, snow ? '#f1f7f6' : '#8b979c');
     box(g, L, 7, Rr - L, 3, '#5a3a2e');
+    /* older, darker ground the deeper you dig */
+    box(g, L, 190, Rr - L, Math.max(0, Bt - 180), '#5f3d31');
+    box(g, L, 390, Rr - L, Math.max(0, Bt - 380), '#4c3230');
+    box(g, L, 560, Rr - L, Math.max(0, Bt - 550), '#3a2a2c');
     for (const pale of [0, 1]) {
       g.fillStyle = pale ? '#87604d' : '#5a3a2e';
       g.beginPath();
-      for (let i = 0; i < 60; i++) {
+      for (let i = 0; i < 170; i++) {
         if ((i % 3 === 0) !== !!pale) continue;
         const x = ((i * 197) % 1600) - 440,
-          y = 22 + ((i * 71) % 160);
+          y = 22 + ((i * 131) % 590);
         g.moveTo(x, y);
         g.arc(x, y, 2 + (i % 4), 0, 7);
       }
@@ -1402,6 +1406,7 @@ function draw() {
       const X = ((a + (snow ? Math.sin(t * 3 + c * 9) * 0.02 : t * 0.2)) % 1) * vw,
         Y =
           ((b + t * (snow ? 0.8 : 4) * (1 + c) + frame * (snow ? 0.0006 : 0.004) * (speed ? 1 : 0)) % 1) * vh;
+      if (Y > wy(0)) continue; // no weather underground
       snow ? dot(g, X, Y, 1.2 + c * 1.8, '#ffffffd0') : box(g, X, Y, 1.2, 11, '#e6f4ff88');
     }
   }
