@@ -27,7 +27,7 @@ body {
     sans-serif;
   overflow: hidden;
   display: grid;
-  grid-template: auto minmax(0, 1fr) / 216px minmax(0, 1fr);
+  grid-template: auto minmax(0, 1fr) / 232px minmax(0, 1fr);
   grid-template-areas: 'top top' 'build view';
 }
 button {
@@ -835,5 +835,12 @@ span.verdict.busy {
   }
   .item small {
     letter-spacing: -0.02em;
+  }
+}
+@media (min-width: 700px) {
+  .item span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 13.5px;
   }
 }

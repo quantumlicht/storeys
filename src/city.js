@@ -251,7 +251,7 @@ const HOW = {
   4: () =>
     `Place the metro station directly below your lobby. It is ${D.metro.w} cells wide and brings its own floor. Then extend a lift down to it. Below ground you also need a waste room, or floors start to smell. Then pass the inspection: short lift waits, quiet homes, clean floors and somewhere to eat.`,
   5: () =>
-    `The observatory needs floor ${D.obs.fmin} or higher, ${D.obs.w} clear cells and about ${money(priceAt('obs', D.obs.fmin))}. Nothing can stand above it, and a lift must reach it. Split floors between lifts to keep waits short.`,
+    `The observatory needs floor ${D.obs.fmin} or higher, ${D.obs.w} clear cells and about ${money(priceAt('obs', D.obs.fmin))}. Nothing can stand above it, and a lift must reach it. To keep waits short, build a sky lobby halfway up: an express lift brings people to it and local lifts take over.`,
 };
 function needs(n) {
   const g = STAR[n],

@@ -16,6 +16,13 @@ const W = 90, // lot width; saves from narrower lots load with the new space on 
 /* ---------- catalogue: w cells, c cost, s star, up upkeep per day ---------- */
 const D = {
   lobby: { n: 'Lobby', c: LOBBY, s: 1, cell: 2, d: 'Street-level floor. Holds up everything above it.' },
+  sky: {
+    n: 'Sky lobby',
+    c: 2500,
+    s: 3,
+    cell: 2,
+    d: 'A lobby up in the tower, where people change lifts. Express lifts stop at it.',
+  },
   slab: { n: 'Bare floor', c: SLAB, s: 1, cell: 1, d: 'Connects rooms and supports the next storey.' },
   stairs: {
     n: 'Stairs',
@@ -197,7 +204,7 @@ const D = {
     cap: 24,
     v: 1.3,
     car: 60000,
-    d: 'Fast. Stops at the street, basements and every 10th floor.',
+    d: 'Fast. Stops at the street, basements and every 10th floor and any sky lobby.',
   },
   metro: {
     n: 'Metro station',
@@ -383,8 +390,17 @@ function setCars(r, n) {
     });
   }
 }
-const stops = (r, f) =>
-  f >= r.lo && f <= r.hi && (r.t !== 'express' || f <= 0 || f % 10 === 0) && !r.skip?.includes(f);
+/* floors with a proper sky lobby: enough open lobby tiles to change lifts in */
+const HUB = 8,
+  SKYMIN = 5;
+let hubs = new Set();
+const skyTiles = (f) => {
+  let n = 0;
+  for (let x = 0; x < W; x++) if (B(f, x) === 2 && !O(f, x)) n++;
+  return n;
+};
+const canStop = (r, f) => r.t !== 'express' || f <= 0 || f % 10 === 0 || hubs.has(f);
+const stops = (r, f) => f >= r.lo && f <= r.hi && canStop(r, f) && !r.skip?.includes(f);
 
 /* ---------- lift timetables ----------
    r.sch holds eight [parking, cars] pairs: four periods on weekdays, then the same four at weekends.
@@ -456,6 +472,11 @@ function graph() {
       } else c = null;
     }
   }
+  hubs = new Set();
+  for (let f = SKYMIN; f <= HI; f++) if (skyTiles(f) >= HUB) hubs.add(f);
+  /* an express that no longer stops somewhere must not keep a queue there */
+  for (const r of items.values())
+    if (r.t === 'express') for (const k in r.q) if (!stops(r, +k)) delete r.q[k];
   for (const r of items.values()) {
     if (D[r.t].shaft)
       for (let f = r.lo; f <= r.hi; f++) {
@@ -498,7 +519,8 @@ function route(f1, x1, f2, x2, staff = false) {
         const q = r.q[f],
           l = q ? q.u.length + q.d.length : 0,
           base = 14 + (l * 1.6) / running(r) + (staff && r.t !== 'service' ? 40 : 0);
-        for (let g = r.lo; g <= r.hi; g++) if (g !== f && stops(r, g)) go(g, base + Math.abs(g - f) * 0.5);
+        for (let g = r.lo; g <= r.hi; g++)
+          if (g !== f && stops(r, g)) go(g, base + (Math.abs(g - f) * 0.25) / D[r.t].v); // faster lifts are worth a change
       }
     }
   }
@@ -511,6 +533,15 @@ function route(f1, x1, f2, x2, staff = false) {
   return p;
 }
 /* Of the lifts that make the same hop, take the one with the best mix of queue, reputation and walk. */
+/* people on their way to a lift count too, or a crowd arriving together would all pick the same one.
+   The count fades by itself, so it can never get stuck. */
+function heading(r, p, add = 0) {
+  const k = p.from + (p.to > p.from ? 'u' : 'd'),
+    h = ((r.due ||= {})[k] ||= { n: 0, t: S.T });
+  h.n = h.n * Math.exp((h.t - S.T) / 25) + add;
+  h.t = S.T;
+  return h.n;
+}
 function bestLift(a, p) {
   if (!D[p.r.t].shaft || !items.has(p.r.id)) return p;
   const s1 = seg(p.from, p.r.x + 1),
@@ -524,7 +555,7 @@ function bestLift(a, p) {
     const q = r.q[p.from],
       n = q ? q[p.to > p.from ? 'u' : 'd'].length : 0;
     const score =
-      (n / (running(r) * d.cap)) * 40 +
+      ((n + heading(r, p)) / (running(r) * d.cap)) * 40 +
       (a.staff && r.t !== 'service' ? 60 : 0) +
       r.waits * 0.08 +
       Math.abs(r.x + 1.5 - a.x) * 0.7 +
@@ -534,6 +565,7 @@ function bestLift(a, p) {
       best = r;
     }
   }
+  heading(best, p, a.sz);
   return { r: best, from: p.from, to: p.to };
 }
 const reach = (r) => !!route(0, 0, r.f, r.x + 1);
@@ -635,7 +667,7 @@ function stepAgent(a, dt) {
       a.st = 'walk';
     }
   } else if (a.st === 'wait') {
-    a.wait += dt;
+    a.wait += a.f > 0 && hubs.has(a.f) ? dt * 0.5 : dt; // waiting in a sky lobby is easier to bear
     a.w0 += dt;
     const p = a.path[a.i];
     if (!items.has(p.r.id) || !stops(p.r, a.f)) return reroute(a);
@@ -1143,6 +1175,8 @@ function advice() {
     )[0];
   if (v) return `${D[v.t].n} on floor ${v.f < 0 ? 'B' + -v.f : v.f} cannot be reached. ${cutOff(v)}`;
   const l = it.filter((r) => D[r.t].shaft).sort((a, b) => b.waits - a.waits)[0];
+  if (S.star >= 3 && !hubs.size && topFloor() >= 16 && l && l.waits > 15)
+    return 'The tower is tall enough for a sky lobby (J): put one around floor 10 to 15, run an express lift to it, and let shorter lifts take over from there.';
   if (
     l &&
     l.waits > 25 &&
@@ -1286,9 +1320,11 @@ function check(t, f, x, gone) {
   if (x < 0 || x + w > W) return no('That is past the edge of your lot.');
   if (f < LO || f > HI) return no('That is as far as you can build.');
   if (d.cell) {
-    if (t === 'lobby' && f) return no('Lobby goes at street level.');
+    if (t === 'lobby' && f) return no('Lobby goes at street level. Higher up, use Sky lobby.');
+    if (t === 'sky' && f < SKYMIN) return no(`A sky lobby belongs on floor ${SKYMIN} or higher.`);
+    if (t === 'sky' && O(f, x)) return no('Something is in the way.');
     if (t === 'slab' && !f) return no('Use lobby at street level.');
-    if (B(f, x)) return no('Already built.');
+    if (B(f, x) && !(t === 'sky' && B(f, x) === 1)) return no('Already built.'); // bare floor can be upgraded
   } else {
     if (d.fmin !== undefined && f < d.fmin)
       return no(d.fmin > 1 ? `This needs floor ${d.fmin} or higher.` : 'This belongs above the street.');
@@ -1475,6 +1511,11 @@ function demolish(f, x) {
   } else if (B(f, x)) {
     const g = f < 0 ? f - 1 : f + 1,
       st = items.get(WAY(f - 1, x));
+    if (f > 0 && B(f, x) === 2) {
+      built[row(f)][x] = 1; // a sky lobby goes back to bare floor first
+      dirty = stale = true;
+      return ui();
+    }
     if (B(g, x) || (f === 0 && B(-1, x))) return toast('Something rests on this floor.');
     if (st && st.t === 'stairs') return toast('Stairs land here.');
     built[row(f)][x] = 0;

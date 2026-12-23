@@ -71,12 +71,27 @@ function lobbyWall(c, X, y, w, star) {
   }
 }
 /* one tile of detail at (X, y); wide pieces are drawn only where the next tile is lobby too */
-function lobbyTile(c, x, X, y, star, wide) {
+/* sky lobbies swap the upper wall for a long window */
+function skyGlass(c, X, y, w, n) {
+  box(c, X, y + 5, w, 15, mix('#bfe6ea', '#2b3566', n));
+  c.fillStyle = mix('#e9f7f5', '#46518c', n);
+  for (let a = X + 5; a < X + w - 8; a += 36) {
+    c.beginPath();
+    c.moveTo(a, y + 20);
+    c.lineTo(a + 7, y + 5);
+    c.lineTo(a + 13, y + 5);
+    c.lineTo(a + 6, y + 20);
+    c.fill();
+  }
+  for (let a = X; a < X + w; a += 24) box(c, a, y + 5, 1, 15, '#ffffffb0');
+  box(c, X, y + 20, w, 1.2, '#fffdf6');
+}
+function lobbyTile(c, x, X, y, star, wide, sky = false) {
   c.save();
   c.translate(X, y);
   const k = LOBBIES[star],
     m = x % 20;
-  if (star === 3 && x % 2)
+  if (star === 3 && x % 2 && !sky)
     for (const [a, b] of [
       [1, 7],
       [6, 11],
@@ -84,7 +99,7 @@ function lobbyTile(c, x, X, y, star, wide) {
       [7, 19],
     ])
       box(c, a, b, 4, 1.6, '#d3a878');
-  if (star === 4) {
+  if (star === 4 && !sky) {
     c.strokeStyle = '#6fa394';
     c.lineWidth = 0.5;
     c.beginPath();
@@ -95,7 +110,7 @@ function lobbyTile(c, x, X, y, star, wide) {
   if (star === 5) {
     c.strokeStyle = '#d8ab4590';
     c.lineWidth = 0.6;
-    c.strokeRect(2, 7, 8, 12);
+    if (!sky) c.strokeRect(2, 7, 8, 12);
     tri(c, '#d8ab45', 6, 23.5, 9, 26.5, 6, 29.5, 3, 26.5);
   }
   /* pillars */
@@ -181,7 +196,7 @@ function lobbyTile(c, x, X, y, star, wide) {
     }
   }
   /* a centrepiece every twenty tiles */
-  if (m === 13 && wide) {
+  if (m === 13 && wide && !(sky && star === 4)) {
     if (star === 1) {
       box(c, 1, 10, 20, 8, '#f6f6f0');
       box(c, 3, 12, 11, 1, '#8b9189');
@@ -988,6 +1003,7 @@ function paintScene(h, n) {
       (x) => B(f, x) === 2 && !O(f, x),
       (X, w) => {
         lobbyWall(g, X, y, w, S.star);
+        if (f > 0) skyGlass(g, X, y, w, n);
       },
     );
     strips(
@@ -1005,7 +1021,7 @@ function paintScene(h, n) {
         if (x % 6 === 3) box(g, X + 4, y, 2.4, 33, f < 0 ? '#97a4aa' : '#dbe5e2');
         continue;
       }
-      lobbyTile(g, x, X, y, S.star, B(f, x + 1) === 2 && !O(f, x + 1) && !WAY(f, x) && !WAY(f, x + 1));
+      lobbyTile(g, x, X, y, S.star, B(f, x + 1) === 2 && !O(f, x + 1) && !WAY(f, x) && !WAY(f, x + 1), f > 0);
     }
     strips(
       (x) => B(f, x),

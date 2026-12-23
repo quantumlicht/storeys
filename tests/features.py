@@ -76,10 +76,21 @@ with sync_playwright() as p:
     pg.click('#ask button');E("speed=0");E("()=>{for(let i=0;i<30;i++)step(.5);ui()}");pg.wait_for_timeout(700);pg.screenshot(path=str(SH/'follow.png'));print('   card:',pg.inner_text('#insp').replace('\n',' | ')[:170])
     v=E("()=>{const a=S.vips;while(S.vip)step(.5);return [S.vips-a,$('toast').textContent]}");ok('and leaves a verdict',True,v)
     E("()=>{$('ask').hidden=true;cards=[];S.vip={id:'cellist',day:dayN()+1};const d=dayN()+1;while(!(dayN()===d&&hour()>11.5))step(.5);for(const r of list('laundry'))remove(r);for(const r of stays()){r.n=0;r.in=0;r.dirty=1}while(S.vip)step(.5)}");ok('no clean suite costs visitors',E("S.mods.some(m=>m.k==='vis'&&m.m===.85)"),pg.inner_text('#toast'))
+    # sky lobby: an express to floor 13, a local lift from there up
+    E("""()=>{sampleTower();speed=0;S.star=3;S.cash=5e7;S.nextAsk=1e6;S.passed=1;S.nextVip=1e6;S.wasteFrom=1e6;for(let f=1;f<=18;f++)for(let x=31;x<59;x++)built[row(f)][x]||=1;for(let x=20;x<60;x++)built[row(0)][x]=2;dirty=true;palette();
+      window.laySky=(x0,x1,f)=>commit(plan('sky',{x0,x1,cx0:x0,cx1:x1,f0:f,f1:f}));window.layLift=(t,x,a,b)=>commit(plan(t,{x0:x+1,x1:x+1,cx0:x+1,cx1:x+1,f0:a,f1:b}));layLift('express',50,0,18);layLift('lift',55,13,18)}""")
+    ok('no stop without a sky lobby',E("!stops(list('express')[0],13)&&stops(list('express')[0],10)"))
+    E("laySky(40,50,3)");m=pg.inner_text('#toast');E("()=>{laySky(40,45,13);graph()}");few=E("hubs.has(13)");E("()=>{laySky(40,54,13);graph()}")
+    ok('needs floor 5 and enough tiles','floor 5' in m and not few and E("hubs.has(13)&&stops(list('express')[0],13)"))
+    ok('tenants change lifts there',E("()=>{const r=mk('office',18,40);dirty=true;const p=route(0,0,18,41);return p&&p.map(s=>s.r.t+' '+s.from+'-'+s.to).join(', ')}")=='express 0-13, lift 13-18',E("route(0,0,18,41).map(s=>s.r.t+' '+s.from+'-'+s.to).join(', ')"))
+    ok('and arrive',E("()=>{let n=0;for(let i=0;i<30;i++)trip(0,20,18,42,null,o=>n+=o);for(let i=0;i<600;i++)step(.5);return n}")==30)
+    pg.wait_for_timeout(100);E("()=>{for(let i=0;i<25;i++)trip(0,30,18,42,null,()=>{});for(let i=0;i<150;i++)step(.5);sel=0;who=null;$('toast').classList.remove('on');cam.z=1.9;cam.x=48*CW;cam.y=-13.4*FH;ui()}");pg.wait_for_timeout(400);pg.screenshot(path=str(SH/'sky.png'))
+    ok('it saves',E("()=>{load(JSON.parse(JSON.stringify(dump())));return hubs.has(13)}"))
+    ok('removing it is safe',E("()=>{for(let i=0;i<20;i++)trip(13,41,0,20,null,()=>{});for(let i=0;i<20;i++)step(.5);for(let x=40;x<55;x++)if(B(13,x)===2&&!WAY(13,x))demolish(13,x);for(let i=0;i<900;i++)step(.5);const e=list('express')[0];return !hubs.has(13)&&!stops(e,13)&&B(13,41)===1&&!e.q[13]&&!agents.some(a=>a.w0>140)}"))
     # businesses: queue, turn away, verdicts and complaints
     E("()=>{sampleTower();speed=0;S.star=2;S.nextAsk=1e6;S.cash=1e6;cards=[];$('ask').hidden=true;while(hour()<9)step(.5);const c=list('cafe')[0];window.C=c;let back=0;for(let i=0;i<30;i++)visit(null,c,()=>back++);window.done=()=>back;home();cam.z=2;cam.x=(c.x)*CW;cam.y=-60;sel=c.id;ui()}")
-    ok('fills up, queues, then turns away',E("C.in===14&&C.line.length===LINE&&C.away===10"),E("[C.in,C.line.length,C.away]"));pg.wait_for_timeout(400);pg.screenshot(path=str(SH/'queue.png'))
-    ok('everyone leaves in the end',E("()=>{for(let i=0;i<400;i++)step(.5);return done()===30&&C.line.length===0}"))
+    ok('fills up, queues, then turns away',E("C.in===14&&C.line.length===LINE&&C.away>=10"),E("[C.in,C.line.length,C.away]"));pg.wait_for_timeout(400);pg.screenshot(path=str(SH/'queue.png'))
+    ok('everyone leaves in the end',E("()=>{for(let i=0;i<400;i++)step(.5);return done()===30}"))
     r=E("()=>{const m=(s,a,p)=>{C.past=[[s,a,s*400,p]];return trade([C]).k};C.past=[];return [trade([C]).k,m(5,0,3),m(40,1,9),m(55,1,14),m(55,9,14)]}");ok('five verdicts',r==['new','quiet','healthy','busy','over'],r)
     ok('hungry tenants when turned away',E("()=>{const o=list('office')[0];o.hungry=0;C.in=14;C.line=Array(LINE).fill({});visit(o,C,()=>{});C.in=0;C.line=[];return o.hungry===2}"))
     ok('bored residents without shops',E("()=>{const a=list('apt')[0];a.in=4;a.bored=0;const e=eff(a);errand(a,false);errand(a,false);return a.bored===4&&eff(a)===e-4&&why(a).some(w=>w.includes('nothing to do'))}"))

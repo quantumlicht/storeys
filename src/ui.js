@@ -11,6 +11,7 @@ function toast(m, ms = 3600) {
 /* one key per thing you can build */
 const KEYS = {
   f: 'lobby',
+  j: 'sky',
   b: 'slab',
   t: 'stairs',
   l: 'lift',
@@ -44,7 +45,7 @@ function setSwap(held) {
 }
 /* the build list, in sections that fold; which ones are open is remembered */
 const SECTIONS = [
-  ['base', 'Floors and lifts', ['lobby', 'slab', 'stairs', 'lift', 'service', 'express', 'metro']],
+  ['base', 'Floors and lifts', ['lobby', 'sky', 'slab', 'stairs', 'lift', 'service', 'express', 'metro']],
   ['work', 'Offices and homes', ['office', 'apt']],
   ['fun', 'Shops and leisure', ['cafe', 'rest', 'shop', 'cinema', 'garden', 'obs']],
   ['hotel', 'Hotel', ['hotel', 'suite', 'pent']],
@@ -98,9 +99,10 @@ function palette() {
       c = b.firstChild.getContext('2d'),
       d = D[t];
     c.scale(3, 3);
-    if (t === 'lobby') {
+    if (t === 'lobby' || t === 'sky') {
       lobbyWall(c, 0, 0, 60, S.star);
-      for (let x = 0; x < 5; x++) lobbyTile(c, x + 1, x * CW, 0, S.star, true);
+      if (t === 'sky') skyGlass(c, 0, 0, 60, 0);
+      for (let x = 0; x < 5; x++) lobbyTile(c, x + 1, x * CW, 0, S.star, true, t === 'sky');
     } else if (t === 'slab') {
       box(c, 0, 0, 52, 34, '#c4d2d0');
       box(c, 0, 28, 52, 6, '#3d4a52');
@@ -289,7 +291,11 @@ function toolCard(e) {
         : tool === 'stairs'
           ? 'Click a clear spot on the lower floor.'
           : 'Click for one, or drag sideways for a row.' +
-            (tool === 'lobby' ? ' It can run to both edges of your lot.' : '');
+            (tool === 'lobby'
+              ? ' It can run to both edges of your lot.'
+              : tool === 'sky'
+                ? ` Floor ${SKYMIN} or higher.`
+                : '');
   const tip = {
     apt: 'Keep it 3 cells away from cafés, shops and restaurants, or the noise upsets residents.',
     hotel: 'Needs housekeeping in the tower, and quiet neighbours.',
@@ -304,7 +310,9 @@ function toolCard(e) {
     slab: 'Rooms include their own floor. Use this to fill gaps, so people can walk past and the next storey has support.',
     metro: 'Click directly below your lobby, then extend a lift down to it, or nobody can use it.',
     service: 'Worth it once you have several shops, cafés or hotel rooms. Passengers never use it.',
-    express: 'Pair it with a standard lift that shares a 10th floor, so people can change over.',
+    express:
+      'Pair it with standard lifts that share one of its stops, so people can change over. A sky lobby is the best place for that.',
+    sky: `Lay at least ${HUB} tiles where your lifts meet. Bare floor can be upgraded. Works best with an express from the street, one set of local lifts below and another starting here.`,
   }[tool];
   const over =
     !raze && !d.cell && !isWay(tool)
@@ -523,7 +531,7 @@ function drawSched() {
       return `<div class="slot"><span><b>${n}</b><small>${hm(a)} to ${hm(b)}</small></span><select id="park-${i}" data-id="p${i}" data-park="${i}" aria-label="${n}: where idle cars wait">${PARK.map((t, j) => `<option value="${j}" ${j === park ? 'selected' : ''}>${t}</option>`).join('')}</select><span class="step"><button data-id="m${i}" data-run="${i},-1" aria-label="${n}: fewer cars" ${run < 2 ? 'disabled' : ''}>−</button><output>${run} of ${r.cars.length}</output><button data-id="a${i}" data-run="${i},1" aria-label="${n}: more cars" ${run >= r.cars.length ? 'disabled' : ''}>+</button></span></div>`;
     };
   const fl = [];
-  for (let k = r.hi; k >= r.lo; k--) if (r.t !== 'express' || k <= 0 || k % 10 === 0) fl.push(k);
+  for (let k = r.hi; k >= r.lo; k--) if (canStop(r, k)) fl.push(k);
   e.innerHTML = `<header><h2>${D[r.t].n} timetable</h2><button class="x" data-k="close" aria-label="Close">✕</button></header>
  <p>Set where idle cars wait and how many run. A parked car costs nothing, so fewer at night and at weekends saves upkeep.</p>
  <div class="row"><button data-k="plan-office" data-id="po">Office hours plan</button><button data-k="plan-always" data-id="pa">All cars, all day</button></div>
