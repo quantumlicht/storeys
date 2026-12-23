@@ -1389,6 +1389,20 @@ function draw() {
     tri(g, '#0d3a3b', X - 6, y - 8, X + 6, y - 8, X, y + 2);
     tri(g, '#fff', X - 4.2, y - 7, X + 4.2, y - 7, X, y);
   }
+  /* two rings close in on the place a message was about */
+  if (ping) {
+    const t = (performance.now() - ping.t) / 1000;
+    if (t > 2.4) ping = null;
+    else {
+      const k = calm.matches ? 0 : 1 - Math.min(1, (t % 1.2) / 0.7),
+        m = 4 + k * 34;
+      g.globalAlpha = Math.min(1, (2.4 - t) * 2) * (1 - k * 0.7);
+      g.strokeStyle = '#ffd166';
+      g.lineWidth = 3;
+      g.strokeRect(ping.x * CW - m, FY(ping.f) - m, ping.w * CW + m * 2, FH + m * 2);
+      g.globalAlpha = 1;
+    }
+  }
   const sr = items.get(sel);
   if (sr) {
     g.strokeStyle = '#fff';

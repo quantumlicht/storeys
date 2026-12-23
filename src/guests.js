@@ -231,6 +231,25 @@ function trail() {
   }
 }
 const MARKS = ['Lifts', 'Quiet', 'Cleanliness', 'Food'];
+/* a second button that leads to the trouble, when there is somewhere to go */
+const showOpt = (l, name) =>
+    l.length
+      ? [
+          [
+            'Show me',
+            l.length > 1 ? `${l.length} places to look at.` : 'Go to the spot.',
+            () => goTo(l, name),
+          ],
+        ]
+      : [],
+  slowLifts = () =>
+    badLifts().length
+      ? badLifts().map((l) => l.r)
+      : lifts()
+          .sort((a, b) => b.waits - a.waits)
+          .slice(0, 1),
+  foul = () =>
+    [...items.values()].filter((r) => r.junk > 60 || r.dirty).sort((a, b) => (b.junk || 0) - (a.junk || 0));
 function verdict(t) {
   tour = null;
   S.visit = 0;
@@ -259,6 +278,9 @@ function verdict(t) {
           ? 'Now for the other requirements.'
           : `You need an average of ${PASS}, with nothing below ${FLOOR}.`,
       ],
+      ...(ok
+        ? []
+        : showOpt([slowLifts, () => tenants((r) => noise(r)), foul, () => lobbySpot()][low](), MARKS[low])),
     ],
   );
   sound(ok ? 'star' : 'nope');
@@ -449,6 +471,9 @@ function vipVerdict(t) {
         how === 2 ? 'Wonderful' : 'Back to work',
         `${S.vips} delighted VIP${S.vips === 1 ? '' : 's'} so far${S.star === 4 ? `; five stars needs ${STAR[5].vips}` : ''}.`,
       ],
+      ...(m[low] < 80 && low !== 'fun'
+        ? showOpt(low === 'lift' ? slowLifts() : live(suite) ? [suite] : [], 'Slow lifts')
+        : []),
     ],
   );
 }

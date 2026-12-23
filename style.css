@@ -932,7 +932,82 @@ span.verdict.busy {
 @media (max-width: 699px) {
   #key,
   #key:has(~ #fps:not([hidden])) {
-    bottom: 116px;
+    bottom: 66px;
     max-height: 30%;
+  }
+}
+
+#show {
+  width: 100%;
+  margin: 8px 0 4px;
+}
+#show[hidden] {
+  display: none;
+}
+#toast button {
+  margin-left: 6px;
+  padding: 0 12px;
+  min-height: 34px;
+  background: var(--pine2);
+  color: var(--ink);
+}
+#toast.on:has(button) {
+  pointer-events: auto;
+}
+.miles .row {
+  grid-column: 1/-1;
+  justify-content: flex-start;
+}
+.miles .row button {
+  flex: none;
+  padding: 0 12px;
+  min-height: 36px;
+  font-size: 14px;
+}
+.pins {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--pine3);
+  font-size: 14px;
+}
+.pins span {
+  flex: 1;
+  color: var(--gold);
+}
+.verdict.cars b,
+.verdict.duty b,
+.verdict.shaft b,
+span.verdict.cars,
+span.verdict.duty,
+span.verdict.shaft {
+  color: #ffb3a0;
+}
+.verdict.spare b,
+span.verdict.spare {
+  color: var(--gold);
+}
+.verdict.good b,
+span.verdict.good {
+  color: #7fd1c7;
+}
+details summary {
+  padding: 10px 0;
+  cursor: pointer;
+}
+
+@media (max-width: 699px) {
+  /* one row of tools, and a clear view of whatever is selected */
+  #tools {
+    flex-wrap: nowrap;
+    gap: 3px;
+  }
+  #tools button {
+    padding: 0 5px;
+  }
+  main:has(#insp:not([hidden])) #goal {
+    display: none;
   }
 }

@@ -111,6 +111,31 @@ with sync_playwright() as p:
     ok('the missing rooms are listed',('Still to build:' in r[0] and '(4 stars)' in r[0] and 'office' not in r[0]) and r[1:]==[2,True],r)
     pg.evaluate("()=>{home();ui()}");pg.click('[data-k=kind]');n=pg.locator('#key button').count();pg.wait_for_timeout(300);pg.screenshot(path=str(SH/'types.png'));pg.click('[data-kind=office]');pg.wait_for_timeout(300);pg.screenshot(path=str(SH/'types1.png'));a=E('only1');pg.keyboard.press('Escape');pg.click('[data-k=mood]');b2=E("[over,$('key').hidden]");pg.click('[data-k=mood]');pg.evaluate("()=>{document.activeElement.blur()}");pg.keyboard.press('z');c2=E('over');pg.keyboard.press('z')
     ok('type view colors rooms and picks one out',n==4 and a=='office' and b2==['mood',True] and c2=='kind' and E('over')=='none' and E("Object.keys(D).filter(t=>!D[t].cell&&!TINT[t]).length")==0,[n,a,b2,c2])
+    # lobby over shops, at the street and up in the tower
+    r=E("""()=>{sampleTower();speed=0;S.star=5;S.cash=1e6;S.nextAsk=S.nextVip=S.wasteFrom=1e6;const o=[],c=list('cafe')[0],x=c.x,p=(t,f,a,b)=>plan(t,{x0:a,x1:b,cx0:a,cx1:b,f0:f,f1:f});swap=false;
+      o.push(p('lobby',0,x,x+4).every(k=>k.e));commit(p('lobby',0,x,x+4));o.push(list('cafe').length);swap=true;const pl=p('lobby',0,x,x+4),cash=S.cash;o.push(pl.reduce((a,k)=>a+k.c,0));commit(pl);
+      o.push(list('cafe').length,S.cash-cash,skyTiles(0)>0&&O(0,x)===0&&B(0,x)===2);doUndo();o.push(list('cafe').length,S.cash-cash);
+      for(let f=1;f<=6;f++)for(let i=20;i<40;i++)built[row(f)][i]||=1;const s=mk('shop',6,24);const b=S.cash,q=p('sky',6,20,33);commit(q);o.push(list('shop').length,b-S.cash,skyTiles(6),!!q.find(k=>k.e));commit(p('sky',6,20,33));o.push(b-S.cash);swap=false;return o}""")
+    ok('a lobby can replace shops',r==[True,1,-18000,0,18000,True,1,0,0,14*2500-36000,14,False,14*2500-36000],r)
+    # lift checks and going to the trouble
+    r=E("""()=>{sampleTower();speed=0;S.star=2;S.cash=1e6;S.nextAsk=S.nextVip=S.wasteFrom=1e6;S.T=1440*8+600;const l=list('lift')[0],o=[];
+      setCars(l,2);const d=(h,w,n,q,b)=>[h,w,n,q,2,0,b];l.log=null;const k=()=>liftCheck(l).k;
+      l.past=[];o.push(k());l.past=[d(8,40,30,20,100)];o.push(k(),liftCheck(l).add);l.sch=PLANS.office();l.sch[0][1]=1;o.push(k());l.sch=null;setCars(l,8);o.push(k());
+      l.past=[d(8,2,30,2,20),d(8,3,30,2,20)];o.push(k());setCars(l,1);o.push(k());l.past=[d(8,40,30,45,100)];setCars(l,2);load(JSON.parse(JSON.stringify(dump())));o.push(liftCheck(list('lift')[0]).k,list('lift')[0].past[0].join());return o}""")
+    ok('lift checks tell cars, timetable, shaft and spare apart',r==['new','cars',2,'duty','shaft','spare','good','cars','8,40,30,45,2,0,100'],r)
+    E("()=>{for(const r of items.values()){r.hungry=r.bored=0;r.mood=80}cam.x=0;cam.y=-3000;ui()}");t=pg.inner_text('#tip');pg.wait_for_timeout(900);pg.click('#show');pg.wait_for_timeout(1500);pg.screenshot(path=str(SH/'show.png'))
+    r=E("()=>{const l=list('lift')[0];return [sel===l.id,Math.abs(cam.x-(l.x+1.5)*CW)<2,Math.abs(cam.y+2.5*FH)<2]}")
+    ok('a hint takes you to the lift and its queue',r==[True]*3 and 'Add 3 cars' in t,[r,t])
+    pg.click('[data-k=report]');pg.wait_for_timeout(200);pg.evaluate("document.querySelector('[data-add]').scrollIntoView({block:'center'})");pg.screenshot(path=str(SH/'lifts.png'));c=E('S.cash');pg.click('[data-add]');pg.wait_for_timeout(100)
+    r=E("[list('lift')[0].cars.length,S.cash,$('dlg').hidden,document.querySelectorAll('[data-add]').length,liftCheck(list('lift')[0]).k]")
+    ok('the report adds the cars it asks for',r==[5,c-75000,False,0,'new'],r)
+    pg.click('[data-k=close]');E("()=>{for(const r of list('office')){r.n=8;r.mood=50}menu('goals')}");pg.click('[data-gripe]');a=E("[$('dlg').hidden,sel,pins.l.length]");pg.click('[data-pin="1"]');b2=E('sel');pg.click('[data-pin="-1"]');pg.wait_for_timeout(700)
+    ok('a complaint steps through its rooms',a[0] and a[1] and b2 and a[1]!=b2 and E('sel')==a[1] and a[2]>2,[a,b2]);pg.screenshot(path=str(SH/'pins.png'))
+    E("()=>{const r=list('cafe')[0];sel=0;toast('A café has news.',6000,[r])}");pg.wait_for_timeout(300);pg.click('#toast button');r=E("[items.get(sel)?.t,$('toast').classList.contains('on')]")
+    E("()=>{const r=list('cafe')[0];toast('Gone.',6000,[r]);remove(r)}");pg.click('#toast button');r+=[pg.inner_text('#toast')]
+    E("()=>{sampleTower();speed=0;cam.x=0;goTo([list('lift')[0]])}");pg.mouse.move(700,400);pg.mouse.wheel(0,-200);pg.wait_for_timeout(400);r+=[E('glide')]
+    ok('messages lead to the room, cope if it is gone, and give way to the player',r==['cafe',False,'It is no longer there.',None],r)
+    r=E("()=>{sampleTower();speed=0;const bad=[];for(const st of [1,2,3,4,5]){S.star=st;for(const c of [-5,1e5,1e7]){S.cash=c;const a=advice();if(!Array.isArray(a)||typeof a[0]!=='string'||(a[1]&&!Array.isArray(a[1])))bad.push([st,c])}}return bad}");ok('every hint is well formed',r==[],r)
     # businesses: queue, turn away, verdicts and complaints
     E("()=>{sampleTower();speed=0;S.star=2;S.nextAsk=1e6;S.cash=1e6;cards=[];$('ask').hidden=true;while(hour()<9)step(.5);const c=list('cafe')[0];window.C=c;let back=0;for(let i=0;i<30;i++)visit(null,c,()=>back++);window.done=()=>back;home();cam.z=2;cam.x=(c.x)*CW;cam.y=-60;sel=c.id;ui()}")
     ok('fills up, queues, then turns away',E("C.in===14&&C.line.length===LINE&&C.away>=10"),E("[C.in,C.line.length,C.away]"));pg.wait_for_timeout(400);pg.screenshot(path=str(SH/'queue.png'))

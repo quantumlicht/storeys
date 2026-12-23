@@ -11,7 +11,10 @@ const cheer = (n, test = () => true) => {
 const cars = () => [...items.values()].reduce((a, r) => a + (r.cars?.length || 0), 0);
 function breakdown(mins) {
   const l = list('lift').filter((r) => r.cars.length);
-  if (l.length) pick(l).cars[0].off = mins;
+  if (!l.length) return;
+  const r = pick(l);
+  r.cars[0].off = mins;
+  return r;
 }
 
 /* ---------- decisions. Each option says what it does; run(cost) applies it ---------- */
@@ -62,7 +65,10 @@ const ASKS = [
       'Put it off',
       'Even odds that a car breaks down today.',
       () => 0,
-      () => R() < 0.5 && (breakdown(420), toast('A lift car has broken down. It will be back this evening.')),
+      () => {
+        const r = R() < 0.5 && breakdown(420);
+        if (r) toast('A lift car has broken down. It will be back this evening.', 6000, [r]);
+      },
     ],
   },
   {
@@ -313,10 +319,12 @@ function needs(n) {
     ]);
   return l;
 }
+/* what bothers tenants: [complaint, [rooms, unhappiest first, and the fix]] */
 function gripes() {
   const c = new Map(),
-    add = (k, fix) => c.set(k, [(c.get(k)?.[0] || 0) + 1, fix]);
-  for (const r of homes()) {
+    add = (k, fix) => c.set(k, [[...(c.get(k)?.[0] || []), r], fix]);
+  let r;
+  for (r of byMood(homes())) {
     if (!r.n) continue;
     if (r.mood < 65) add('Long lift waits', 'Add cars or another shaft, or adjust the timetable.');
     if (noise(r)) add('Noise', 'Keep homes and hotel rooms 3 cells from cafés, shops and restaurants.');
@@ -326,7 +334,7 @@ function gripes() {
     if (r.smell) add('Rubbish', 'Add a waste room, or run service lift cars at night for the porters.');
     if (r.price === 2) add('High prices', 'Drop them to standard.');
   }
-  return [...c].sort((a, b) => b[1][0] - a[1][0]);
+  return [...c].sort((a, b) => b[1][0].length - a[1][0].length);
 }
 
 /* ---------- people ---------- */

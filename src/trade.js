@@ -116,5 +116,6 @@ function owners() {
       ? `${n}, ${place(bad.r.f)}: “We turn away about ${Math.round(bad.away)} people a day. Another ${n.toLowerCase()} would help.”`
       : `${n}, ${place(bad.r.f)}: “It has been so quiet. Only ${Math.round(bad.served)} customers a day.”`,
     6000,
+    [bad.r],
   );
 }

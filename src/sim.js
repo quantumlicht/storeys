@@ -709,6 +709,7 @@ function stepAgent(a, dt) {
     if (!items.has(p.r.id) || !stops(p.r, a.f)) return reroute(a);
     if (a.w0 > 150) {
       if (!a.staff) logWait(a.w0);
+      logRide(p.r, a.w0);
       const q = p.r.q[a.f],
         l = p.to > p.from ? q.u : q.d;
       l.splice(l.indexOf(a), 1);
@@ -821,6 +822,7 @@ function stepCar(r, c, dt) {
       c.load.push(a);
       r.waits = r.waits * 0.96 + a.w0 * 0.04;
       if (!a.staff) logWait(a.w0);
+      logRide(r, a.w0);
       n++;
     }
   }
@@ -1016,8 +1018,9 @@ function newDay() {
     } else {
       const l = list('lift').filter((l) => l.cars.length > 1);
       if (l.length) {
-        pick(l).cars[0].off = 200;
-        toast('A lift car is out of service for a few hours.');
+        const r = pick(l);
+        r.cars[0].off = 200;
+        toast('A lift car is out of service for a few hours.', 6000, [r]);
       }
     }
   }
@@ -1030,6 +1033,7 @@ function newDay() {
   S.served = S.nights = 0;
 }
 function midnight() {
+  closeLifts(Math.floor((S.T - 1) / 1440) % 7 > 4 ? 1 : 0);
   let up = 0,
     rent = 0;
   for (const r of items.values()) {
@@ -1043,7 +1047,7 @@ function midnight() {
           r.n = 0;
           r.in = 0;
           r.bad = 0;
-          toast(`${d.n} on floor ${r.f} moved out. ${why(r)[0] || 'The waits were too long.'}`);
+          toast(`${d.n} on floor ${r.f} moved out. ${why(r)[0] || 'The waits were too long.'}`, 6000, [r]);
         }
       } else r.bad = 0;
     }
@@ -1247,14 +1251,26 @@ function advice() {
     v = it.filter(
       (r) =>
         (D[r.t].n0 || D[r.t].vis || r.t === 'metro' || r.t === 'laundry' || r.t === 'waste') && !reach(r),
-    )[0];
-  if (v) return `${D[v.t].n} on floor ${v.f < 0 ? 'B' + -v.f : v.f} cannot be reached. ${cutOff(v)}`;
+    ),
+    c = v[0];
+  if (c)
+    return [
+      `${D[c.t].n} on floor ${c.f < 0 ? 'B' + -c.f : c.f} cannot be reached. ${cutOff(c)}`,
+      v,
+      'Cannot be reached',
+    ];
   const l = it.filter((r) => D[r.t].shaft).sort((a, b) => b.waits - a.waits)[0];
   const mt = list('metro')[0];
   if (mt && l && l.waits > 12 && metroShare(mt) < 0.3)
-    return `Too few lifts reach the metro, so most people squeeze in from the street. Extend more of them down to B${-mt.f}.`;
+    return [
+      `Too few lifts reach the metro, so most people squeeze in from the street. Extend more of them down to B${-mt.f}.`,
+      [mt],
+    ];
   if (S.star >= 3 && !hubs.size && topFloor() >= 16 && l && l.waits > 15)
-    return 'The tower is tall enough for a sky lobby (J): put one around floor 10 to 15, run an express lift to it, and let shorter lifts take over from there.';
+    return [
+      'The tower is tall enough for a sky lobby (J): put one around floor 10 to 15, run an express lift to it, and let shorter lifts take over from there.',
+      lobbySpot(Math.min(15, topFloor())),
+    ];
   if (
     l &&
     l.waits > 25 &&
@@ -1262,56 +1278,101 @@ function advice() {
     !list('service').length &&
     list('cafe').length + list('shop').length + list('rest').length > 2
   )
-    return 'Delivery trolleys take three places each in your passenger lifts. A service lift would free that space.';
-  if (l && l.waits > 38)
-    return `The lift near the ${l.x < W / 3 ? 'left' : l.x < (W * 2) / 3 ? 'middle' : 'right'} averages ${Math.round(l.waits)} minutes’ wait. Add a car or a second shaft.`;
+    return [
+      'Delivery trolleys take three places each in your passenger lifts. A service lift would free that space.',
+      [l],
+    ];
   if (S.star >= 3 && !list('waste').length)
-    return wasteOn()
-      ? 'Rubbish is piling up. Build a waste room below the lobby and run a lift down to it.'
-      : `From day ${S.wasteFrom + 1}, rooms produce rubbish. Build a waste room below the lobby and run a lift down to it.`;
+    return [
+      wasteOn()
+        ? 'Rubbish is piling up. Build a waste room below the lobby and run a lift down to it.'
+        : `From day ${S.wasteFrom + 1}, rooms produce rubbish. Build a waste room below the lobby and run a lift down to it.`,
+      lobbySpot(),
+    ];
   if (smelly > 2)
-    return `${smelly} rooms smell of rubbish. Porters work from 21:00: give them a service lift with cars running at night, or another waste room.`;
+    return [
+      `${smelly} rooms smell of rubbish. Porters work from 21:00: give them a service lift with cars running at night, or another waste room.`,
+      it.filter((r) => (r.junk || 0) >= FULL).sort((a, b) => b.junk - a.junk),
+      'Smells of rubbish',
+    ];
+  const slow = badLifts();
+  if (slow.length && slow[0].wait >= slowAt(slow[0].r) * 2) return liftHint(slow);
   if (S.visit)
-    return `The inspector comes on day ${S.visit + 1} at 10:00. She judges lifts, noise, cleanliness and food.`;
+    return [
+      `The inspector comes on day ${S.visit + 1} at 10:00. She judges lifts, noise, cleanliness and food.`,
+    ];
   const vp = vipNow();
   if (vp)
-    return `${vp.n} arrives on day ${S.vip.day + 1} at 16:00 and needs a clean ${vp.tier === 3 ? 'sky suite' : 'suite'}.`;
+    return [
+      `${vp.n} arrives on day ${S.vip.day + 1} at 16:00 and needs a clean ${vp.tier === 3 ? 'sky suite' : 'suite'}.`,
+      stays()
+        .filter((r) => r.hold || D[r.t].stay >= vp.tier)
+        .sort((a, b) => (b.hold || 0) - (a.hold || 0)),
+      'Fit for a VIP',
+    ];
   if (S.cash < 0)
-    return 'You are overdrawn. Idle lift cars, empty floors and quiet businesses all cost money: trim them, or make tenants happier so they pay in full.';
-  const sour = it.filter((r) => r.n && D[r.t].rent && goodwill(r) < 0.8).length;
-  if (sour > 5)
-    return `${sour} tenants are unhappy enough to pay less than full rent. Objectives lists what bothers them.`;
+    return [
+      'You are overdrawn. Idle lift cars, empty floors and quiet businesses all cost money: trim them, or make tenants happier so they pay in full.',
+    ];
+  const sour = it.filter((r) => r.n && D[r.t].rent && goodwill(r) < 0.8);
+  if (sour.length > 5)
+    return [
+      `${sour.length} tenants are unhappy enough to pay less than full rent. Objectives lists what bothers them.`,
+      byMood(sour),
+      'Paying less',
+    ];
   if (fame() < 0.6)
-    return 'Your tower has a bad name, so empty rooms fill slowly and fewer visitors come. A week or two of good approval mends it.';
-  const dr = it.filter((r) => r.dirty === 1).length;
-  if (dr > 3 && hour() > 14) return `${dr} hotel rooms are still dirty. Add housekeeping.`;
-  if (it.some((r) => r.hungry > 6))
-    return 'Workers cannot find lunch: every café and restaurant is full. Build another.';
+    return [
+      'Your tower has a bad name, so empty rooms fill slowly and fewer visitors come. A week or two of good approval mends it.',
+    ];
+  const dr = it.filter((r) => r.dirty === 1);
+  if (dr.length > 3 && hour() > 14)
+    return [`${dr.length} hotel rooms are still dirty. Add housekeeping.`, dr, 'Still dirty'];
+  const hungry = it.filter((r) => r.hungry > 6).sort((a, b) => b.hungry - a.hungry);
+  if (hungry.length)
+    return [
+      'Workers cannot find lunch: every café and restaurant is full. Build another.',
+      hungry,
+      'Nowhere to eat',
+    ];
   const full = byKind().filter((b) => b.k === 'over')[0];
   if (full)
-    return `Your ${D[full.t].n.toLowerCase()} trade is overcrowded: about ${Math.round(full.away)} people a day turned away from each. Build another.`;
-  if (it.filter((r) => r.n && r.bored > 3).length > 2)
-    return 'Residents have nothing to do. A shop or a cinema would help.';
-  const n = it.filter((r) => r.n && D[r.t].rent && eff(r) < rules().leave + 8)[0];
-  if (n) return `${D[n.t].n} on floor ${n.f} is unhappy. ${why(n)[0] || ''}`;
+    return [
+      `Your ${D[full.t].n.toLowerCase()} trade is overcrowded: about ${Math.round(full.away)} people a day turned away from each. Build another.`,
+      full.l,
+      'Overcrowded',
+    ];
+  const bored = it.filter((r) => r.n && r.bored > 3);
+  if (bored.length > 2)
+    return ['Residents have nothing to do. A shop or a cinema would help.', bored, 'Nothing to do'];
+  const n = it.filter((r) => r.n && D[r.t].rent && eff(r) < rules().leave + 8);
+  if (n.length)
+    return [`${D[byMood(n)[0].t].n} on floor ${n[0].f} is unhappy. ${why(n[0])[0] || ''}`, n, 'Unhappy'];
   if (S.star === 1) {
     if (!built[row(0)].some((v) => v))
-      return 'Start with a lobby: pick Lobby (F) and drag along the street. About 30 tiles is plenty.';
+      return ['Start with a lobby: pick Lobby (F) and drag along the street. About 30 tiles is plenty.'];
     if (!list('lift').length && !list('stairs').length)
-      return 'Now a lift: pick Lift (L), press on the lobby and drag up two or three floors.';
+      return ['Now a lift: pick Lift (L), press on the lobby and drag up two or three floors.'];
     if (list('office').length < 3)
-      return 'Time for tenants: pick Office (O) and drag along floor 1 beside the lift.';
-    if (!list('cafe').length) return 'Staff need lunch: put a Café (C) in the lobby.';
+      return ['Time for tenants: pick Office (O) and drag along floor 1 beside the lift.'];
+    if (!list('cafe').length) return ['Staff need lunch: put a Café (C) in the lobby.'];
   }
   if (S.star === 1 && S.cash > 60000) {
     if (list('office').length < 7)
-      return `First steps: pick Office, then drag along floor 2 or 3 beside the lift. Each one brings 8 people and ${money(D.office.rent * rules().pay)} a day.`;
+      return [
+        `First steps: pick Office, then drag along floor 2 or 3 beside the lift. Each one brings 8 people and ${money(D.office.rent * rules().pay)} a day.`,
+      ];
     if (list('lift').every((l) => l.cars.length < 2))
-      return 'Next: click the lift shaft and add a second car, so the morning rush does not queue.';
-    return 'Keep adding offices or apartments. When an upper floor is full, drag from the lift upwards to extend it.';
+      return [
+        'Next: click the lift shaft and add a second car, so the morning rush does not queue.',
+        list('lift'),
+      ];
+    return [
+      'Keep adding offices or apartments. When an upper floor is full, drag from the lift upwards to extend it.',
+    ];
   }
-  if (S.cash > 150000) return 'Cash is idle. Another floor of offices or apartments will put it to work.';
-  return 'All running smoothly. Rent is paid at midnight.';
+  if (S.cash > 150000) return ['Cash is idle. Another floor of offices or apartments will put it to work.'];
+  return ['All running smoothly. Rent is paid at midnight.'];
 }
 
 /* ---------- simulation clock ---------- */
@@ -1330,6 +1391,7 @@ function step(dt) {
     if (m % 10 === 0) {
       clean();
       rounds();
+      watchLifts();
       dirty = true; // refresh routes so new queues count
     }
     const l = ev.get(m);
@@ -1406,9 +1468,13 @@ function check(t, f, x, gone) {
   if (d.cell) {
     if (t === 'lobby' && f) return no('Lobby goes at street level. Higher up, use Sky lobby.');
     if (t === 'sky' && f < SKYMIN) return no(`A sky lobby belongs on floor ${SKYMIN} or higher.`);
-    if (t === 'sky' && O(f, x)) return no('Something is in the way.');
     if (t === 'slab' && !f) return no('Use lobby at street level.');
-    if (B(f, x) && !(t === 'sky' && B(f, x) === 1)) return no('Already built.'); // bare floor can be upgraded
+    const o = t !== 'slab' && items.get(O(f, x));
+    if (o) {
+      if (!swap) return no('Something is in the way. Hold Shift to build over it.');
+      over.push(o);
+      c = (B(f, x) === 2 ? 0 : d.c) - (gone?.has(o) ? 0 : salvage(o)); // the floor under a shop may be lobby already
+    } else if (B(f, x) && !(t === 'sky' && B(f, x) === 1)) return no('Already built.'); // bare floor can be upgraded
   } else {
     if (d.fmin !== undefined && f < d.fmin)
       return no(d.fmin > 1 ? `This needs floor ${d.fmin} or higher.` : 'This belongs above the street.');
@@ -1527,7 +1593,7 @@ function dig() {
     S.deep--;
     const [pay, what] = FINDS[-S.deep - 1];
     if (pay) book('One-offs', pay);
-    toast(`Basement ${-S.deep}: ${what}${pay ? ' ' + money(pay) + '.' : ''}`, 5000);
+    toast(`Basement ${-S.deep}: ${what}${pay ? ' ' + money(pay) + '.' : ''}`, 5000, lobbySpot(S.deep));
   }
 }
 function commit(pl) {
@@ -1564,6 +1630,11 @@ function commit(pl) {
       }
       for (const k in r.q) if (!stops(r, +k)) delete r.q[k];
     } else if (D[p.t].cell) {
+      for (const o of p.over || [])
+        if (live(o)) {
+          remove(o);
+          gone.push(o);
+        }
       built[row(p.f)][p.x] = D[p.t].cell;
       dirty = stale = true;
     } else {
@@ -1588,7 +1659,8 @@ function commit(pl) {
     sum += cost;
     n++;
   }
-  if (add.length) undo.push({ add, gone });
+  if (add.length || gone.length) undo.push({ add, gone });
+  for (const p of pl) if (D[p.t].shaft && !p.e) forgetNear(p.lo, p.hi);
   dig();
   if (n) sound(D[pl[0].t].cell ? 'slab' : D[pl[0].t].shaft || pl[0].t === 'stairs' ? 'steel' : 'build');
   else if (err) {
@@ -1720,6 +1792,7 @@ function dump() {
       c: r.cars?.length,
       sc: r.sch,
       sk: r.skip,
+      lg: r.past?.length ? r.past : undefined,
       st: r.st,
       bz: D[r.t].vis
         ? [r.past || [], [r.today || 0, r.away || 0, Math.round(r.earn || 0), r.peak || 0]]
@@ -1833,6 +1906,16 @@ function load(o) {
         .filter((f) => Number.isInteger(f) && f >= e.lo && f <= e.hi)
         .slice(0, Math.max(0, e.hi - e.lo - 1));
     }
+    if (d.shaft)
+      e.past = arr(r.lg)
+        .slice(-5)
+        .map((v) => [
+          Math.round(num(arr(v)[0], 0, 23, 0)),
+          ...[1, 2, 3].map((i) => Math.round(num(arr(v)[i], 0, 1e6, 0))),
+          Math.round(num(arr(v)[4], LO, HI, 0)),
+          num(arr(v)[5], 0, 1, 0) ? 1 : 0,
+          Math.round(num(arr(v)[6], 0, 100, 0)),
+        ]);
     if (r.t === 'stairs' && r.st) {
       const n = (v, k) => Array.from({ length: k }, (_, i) => Math.round(num(arr(v)[i], 0, 1e6, 0)));
       e.st = { now: n(r.st.now, 2), last: n(r.st.last, 2), hr: n(r.st.hr, 24) };
