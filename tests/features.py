@@ -7,7 +7,20 @@ def ok(n,v,extra=''):
     if not v: bad.append(n)
 with sync_playwright() as p:
     b=p.chromium.launch();er=[];pg=b.new_page(viewport={'width':1280,'height':800});pg.on('pageerror',lambda e:er.append(str(e)))
-    pg.goto((R/'index.html').as_uri());pg.wait_for_timeout(300);pg.evaluate("()=>{shut();speed=0;S.cash=5e6;S.nextAsk=1e6;home()}")
+    pg.goto((R/'index.html').as_uri());pg.wait_for_timeout(300)
+    # a new game: an empty lot that explains itself
+    ok('new towers start empty',pg.evaluate("items.size===0&&built.every(r=>r.every(v=>!v))&&S.cash===420000"));pg.evaluate("()=>{shut();speed=0;home();ui()}");pg.wait_for_timeout(200);pg.screenshot(path=str(SH/'empty.png'))
+    T=[pg.inner_text('#tip')]
+    def at(f,x): return pg.evaluate("([f,x])=>{const c=cv.getBoundingClientRect();return [c.left+wx((x+.5)*CW),c.top+wy(FY(f)+18)]}",[f,x])
+    def draw(k,a,z):
+        pg.keyboard.press(k);pg.mouse.move(*at(*a));pg.mouse.down();pg.mouse.move(*at(*z),steps=6);pg.mouse.up();pg.keyboard.press('Escape');pg.evaluate('ui()');T.append(pg.inner_text('#tip'))
+    draw('f',(0,31),(0,60));draw('l',(0,44),(2,44));draw('o',(1,50),(1,57));draw('o',(1,34),(1,40));draw('c',(0,50),(0,50))
+    ok('first steps lead from lobby to lunch',all(w in t for w,t in zip(('Lobby','Lift','Office','Office','Café'),T)),[t[:34] for t in T]);pg.screenshot(path=str(SH/'steps.png'))
+    ok('small gaps are bridged',pg.evaluate("list('office').length===4&&list('office').every(reach)"))
+    ok('the first tenants arrive',pg.evaluate("()=>{for(let i=0;i<2400;i++)step(.6);return pop()>7&&S.cash>0}"),pg.evaluate('[pop(),Math.round(S.cash)]'))
+    ok('a broke empty tower gets a lifeline',pg.evaluate("()=>{blank();dirty=true;S.cash=10;for(let i=0;i<2400;i++)step(.6);return S.cash>=100000}"))
+    pg.add_script_tag(path=str(R/'tests/sample.js'))
+    pg.evaluate("()=>{sampleTower();shut();speed=0;S.cash=5e6;S.nextAsk=1e6;home()}")
     E=pg.evaluate
     def xy(f,x): return E("([f,x])=>{const c=cv.getBoundingClientRect();return [c.left+wx((x+.5)*CW),c.top+wy(FY(f)+18)]}",[f,x])
     def click(f,x,**k): pg.mouse.move(*xy(f,x));pg.mouse.click(*xy(f,x),**k)

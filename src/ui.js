@@ -558,7 +558,7 @@ function goalsBody() {
         .filter((d) => d.s === n)
         .map((d) => d.n.toLowerCase())
         .join(', ');
-  return `<p>Turn a small block into the city’s finest address: <b>five stars</b>. Fill the tower with people, keep them happy, and spend the rent on growing. There is no time limit, and you can keep building afterwards.</p>
+  return `<p>Turn an empty lot into the city’s finest address: <b>five stars</b>. Fill the tower with people, keep them happy, and spend the rent on growing. There is no time limit, and you can keep building afterwards.</p>
  <h3>The road to five stars</h3><ol class="road">${[2, 3, 4, 5]
    .map((n) => {
      const done = S.star >= n,

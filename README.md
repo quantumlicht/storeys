@@ -38,6 +38,8 @@ Raise the `?v=` number on every script and the stylesheet in `index.html`, so br
 
 ## Tests
 
+New games start on an empty lot; the tests load a small ready-made tower from `tests/sample.js`. `python3 tests/playtest.py blank` plays from nothing, and `python3 tests/features.py` clicks through each feature.
+
 `python3 tests/fuzz.py` builds, demolishes and reloads at random to catch freezes, and names the action that caused one.
 
 `python3 tests/sounds.py` renders every effect offline, checks level and length, and writes WAVs to `tests/shots/`.

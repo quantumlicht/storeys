@@ -1059,10 +1059,10 @@ function draw() {
   }
   /* crane on the highest point */
   {
-    let tf = 0,
-      tx = 20;
-    for (let f = HI; f > 0; f--) {
-      const i = built[row(f)].indexOf(1);
+    let tf = -1, // on the ground until something is built
+      tx = W / 2 - 1;
+    for (let f = HI; f >= 0; f--) {
+      const i = built[row(f)].findIndex((v) => v);
       if (i >= 0) {
         tf = f;
         tx = i;

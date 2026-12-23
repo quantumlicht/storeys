@@ -971,6 +971,10 @@ function midnight() {
     }
   }
   book('Rent', rent);
+  if (S.star === 1 && !pop() && S.cash < 100000) {
+    book('One-offs', 100000); // nobody should be stuck on an empty lot with no money
+    toast('The bank believes in you and advances $100,000. Get some tenants in.', 6000);
+  }
   if (rent) sound('till', 0, 0.55);
   book('City taxes', -Math.round(rent * TAX[S.star]));
   book('Upkeep and wages', -up);
@@ -1080,7 +1084,7 @@ function eff(r) {
 }
 function why(r) {
   const w = [];
-  if (!reach(r)) w.push('Nobody can get here. Connect it with stairs or a lift.');
+  if (!reach(r)) w.push('Nobody can get here. ' + cutOff(r));
   if (r.mood < 55) w.push('People wait too long for lifts.');
   if (noise(r) > 13) w.push('It is noisy: a shop, café or restaurant is too close.');
   else if (noise(r)) w.push('A passenger lift runs past the door, which is a little noisy.');
@@ -1137,8 +1141,7 @@ function advice() {
       (r) =>
         (D[r.t].n0 || D[r.t].vis || r.t === 'metro' || r.t === 'laundry' || r.t === 'waste') && !reach(r),
     )[0];
-  if (v)
-    return `${D[v.t].n} on floor ${v.f < 0 ? 'B' + -v.f : v.f} cannot be reached. Extend a lift or add stairs.`;
+  if (v) return `${D[v.t].n} on floor ${v.f < 0 ? 'B' + -v.f : v.f} cannot be reached. ${cutOff(v)}`;
   const l = it.filter((r) => D[r.t].shaft).sort((a, b) => b.waits - a.waits)[0];
   if (
     l &&
@@ -1166,6 +1169,15 @@ function advice() {
   if (it.some((r) => r.hungry > 6)) return 'Workers cannot find lunch. Build another café.';
   const n = it.filter((r) => r.n && D[r.t].rent && eff(r) < 38)[0];
   if (n) return `${D[n.t].n} on floor ${n.f} is unhappy. ${why(n)[0] || ''}`;
+  if (S.star === 1) {
+    if (!built[row(0)].some((v) => v))
+      return 'Start with a lobby: pick Lobby (F) and drag along the street. About 30 tiles is plenty.';
+    if (!list('lift').length && !list('stairs').length)
+      return 'Now a lift: pick Lift (L), press on the lobby and drag up two or three floors.';
+    if (list('office').length < 3)
+      return 'Time for tenants: pick Office (O) and drag along floor 1 beside the lift.';
+    if (!list('cafe').length) return 'Staff need lunch: put a Café (C) in the lobby.';
+  }
   if (S.star === 1 && S.cash > 60000) {
     if (list('office').length < 7)
       return 'First steps: pick Office, then drag along floor 2 or 3 beside the lift. Each one brings 8 people and $7,000 a day.';
@@ -1234,6 +1246,31 @@ const bare = (f, x, w) => {
 };
 /* building high costs more: 4% per floor above the fifth */
 const priceAt = (t, f) => Math.round((D[t].c * (1 + 0.04 * Math.max(0, f - 5))) / 100) * 100;
+/* missing tiles, three at most on each side, between a new room and the rest of its floor */
+function gaps(f, x, w) {
+  const out = [];
+  if (!f) return out;
+  for (const [from, dir] of [
+    [x - 1, -1],
+    [x + w, 1],
+  ]) {
+    const hole = [];
+    let i = from;
+    while (hole.length < 4 && i >= 0 && i < W && !B(f, i) && supported(f, i, 1)) {
+      hole.push(i);
+      i += dir;
+    }
+    if (hole.length && hole.length < 4 && B(f, i)) out.push(...hole);
+  }
+  return out;
+}
+/* why a room cannot be reached: a hole in the floor, or no lift or stairs at all */
+const cutOff = (r) =>
+  [...items.values()].some((o) =>
+    o.cars ? stops(o, r.f) : o.t === 'stairs' && (o.f === r.f || o.f + 1 === r.f),
+  )
+    ? 'There is a gap in the floor: fill it with Bare floor (B).'
+    : 'Extend a lift or add stairs.';
 function check(t, f, x, gone) {
   const d = D[t],
     w = d.w || 1;
@@ -1270,6 +1307,7 @@ function check(t, f, x, gone) {
     }
   }
   if (!supported(f, x, w)) return no(f > 0 ? 'It needs floor underneath.' : 'Dig down from the floor above.');
+  if (!d.cell && !isWay(t)) c += gaps(f, x, w).length * SLAB;
   return { c, over };
 }
 function plan(t, p) {
@@ -1387,6 +1425,7 @@ function commit(pl) {
         remove(o);
         gone.push(o);
       }
+      if (!isWay(p.t)) for (const i of gaps(p.f, p.x, p.w)) built[row(p.f)][i] = 1;
       const kin = list(p.t);
       const r = mk(p.t, p.f, p.x, D[p.t].shaft ? { lo: p.lo, hi: p.hi } : {});
       if (kin.length && kin.every((o) => o.price === kin[0].price)) r.price = kin[0].price; // follow the house price
@@ -1641,27 +1680,10 @@ function load(o) {
   for (const r of items.values()) sched(r, dayN() * 1440);
   palette();
 }
+/* a new tower is an empty lot, a budget and a crane */
 function starter() {
   blank();
-  const M = 15; // starts the tower near the middle of the lot
-  for (let x = M + 16; x < M + 44; x++) built[row(0)][x] = 2;
-  mk('lift', 0, M + 29, { lo: 0, hi: 3 });
-  mk('cafe', 0, M + 34);
-  for (const [t, f, x] of [
-    ['office', 1, 17],
-    ['office', 1, 23],
-    ['office', 1, 32],
-    ['apt', 1, 38],
-    ['office', 2, 23],
-    ['office', 2, 32],
-  ]) {
-    const r = mk(t, f, M + x);
-    r.n = D[t].n0;
-    if (t === 'apt') r.in = 4;
-  }
-  for (let x = M + 17; x < M + 44; x++) built[row(1)][x] ||= 1;
   graph();
-  for (const r of items.values()) sched(r, 0);
   palette();
   S.last = {};
 }

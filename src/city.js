@@ -245,7 +245,7 @@ function nextMile() {
 /* ---------- objectives: how to reach each star, and what is dragging approval down ---------- */
 const HOW = {
   2: () =>
-    'Offices are quickest, at 8 people each. Fill floors 1 to 3 on both sides of the lift, then add a second lift car.',
+    'Lay a lobby, run a lift up from it, and fill the floors on both sides with offices: they are quickest, at 8 people each. Ten offices will do it. Add a café for lunch and a second lift car for the morning rush.',
   3: () =>
     `Keep adding offices and apartments. As the tower fills, give each lift 3 or 4 cars and add a second shaft before queues build up. Add a café when staff cannot find lunch.`,
   4: () =>
