@@ -10,6 +10,29 @@ let vw = 0,
   vh = 0,
   dpr = 1;
 const spr = new Map();
+const TINT = {
+    office: '#2f6fc9',
+    apt: '#1f8f5f',
+    hotel: '#9b63dd',
+    suite: '#6a35b0',
+    pent: '#c23fb8',
+    cafe: '#f5a92f',
+    rest: '#d9481f',
+    shop: '#f77fa6',
+    cinema: '#8f1d3a',
+    garden: '#a5dc4a',
+    obs: '#48d3e6',
+    laundry: '#d8c49a',
+    waste: '#7a5a30',
+    metro: '#f2e04a',
+    stairs: '#dfe7ea',
+    lift: '#5f7280',
+    service: '#46552c',
+    express: '#1b2a4a',
+  },
+  PALE = new Set(['cafe', 'shop', 'garden', 'obs', 'laundry', 'metro', 'stairs']),
+  TAG = { apt: 'Apartment', hotel: 'Hotel', lift: 'Lift', service: 'Service', express: 'Express' };
+let only1 = ''; // the one kind being picked out
 const box = (c, x, y, w, h, f, r = 0) => {
     c.fillStyle = f;
     if (r) {
@@ -1327,6 +1350,25 @@ function draw() {
       );
       if (!D[r.t].n0 || r.n) label(Math.round(e) + '', (r.x + r.w / 2) * CW, FY(r.f) + 20);
     }
+  /* type view: one colour per kind, named when there is room, with a key that can pick out a single kind */
+  if (over === 'kind') {
+    g.save();
+    for (const r of items.values()) {
+      const hi = r.hi ?? r.f,
+        lo = r.lo ?? r.f,
+        w = D[r.t].w * CW;
+      if (wy(FY(hi)) > vh || wy(FY(lo) + FH) < 0 || wx(r.x * CW) > vw || wx(r.x * CW + w) < 0) continue;
+      const dim = only1 && only1 !== r.t;
+      box(g, r.x * CW + 0.5, FY(hi), w - 1, (hi - lo) * FH + 33, dim ? '#0b1f26d0' : TINT[r.t]);
+      if (dim || cam.z < 0.8) continue;
+      const y = FY(Math.round((lo + hi) / 2)) + 20;
+      g.font = '600 7.5px Lexend,sans-serif';
+      g.textAlign = 'center';
+      g.fillStyle = PALE.has(r.t) ? '#10201f' : '#fff';
+      g.fillText(TAG[r.t] || D[r.t].n, r.x * CW + w / 2, y);
+    }
+    g.restore();
+  }
   popup = popup.filter((p) => {
     p.t += 0.016;
     const X = (p.r.x + p.r.w / 2) * CW,

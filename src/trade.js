@@ -5,7 +5,7 @@ const LINE = 6, // people who will stand outside before newcomers walk on
   PATIENCE = [14, 28]; // minutes
 
 function sit(r, v, ok) {
-  const fee = D[v.t].fee * [0.8, 1, 1.3][v.price];
+  const fee = feeOf(v);
   v.in++;
   v.peak = Math.max(v.peak || 0, v.in);
   v.today = (v.today || 0) + 1;
@@ -85,7 +85,7 @@ function trade(rooms) {
     ? 'new'
     : away >= 3 && away > (served + away) * 0.07
       ? 'over'
-      : served < (d.up / d.fee) * 2.5
+      : served < (d.up / feeOf(rooms[0])) * 2.5
         ? 'quiet'
         : full >= 0.95
           ? 'busy'

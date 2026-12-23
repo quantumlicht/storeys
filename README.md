@@ -43,6 +43,8 @@ Raise the `?v=` number on every script and the stylesheet in `index.html`, so br
 
 ## Tests
 
+Difficulty lives in `LEVELS` in `src/sim.js` (Relaxed, Standard, Tough). To compare settings, run `runBuilder` from `tests/builder.js` with `S.lvl` set after `starter()`.
+
 New games start on an empty lot. `tests/playtest.py` plays one from nothing to five stars with the builder in `tests/builder.js`; other tests load a small ready-made tower from `tests/sample.js`. `python3 tests/features.py` clicks through each feature.
 
 `python3 tests/fuzz.py` builds, demolishes and reloads at random to catch freezes, and names the action that caused one.

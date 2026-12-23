@@ -343,9 +343,12 @@ function vipHour(h) {
     S.vip = null;
     S.nextVip = dayN() + 4;
     lasting('vis', 0.85, 2);
-    return toast(
-      `${v.n} found no clean ${v.tier === 3 ? 'sky suite' : 'suite'} and left. Visitors down 15% for two days.`,
-      6000,
+    sound('nope');
+    const kind = v.tier === 3 ? 'sky suite' : 'suite';
+    return card(
+      `${v.n} could not stay`,
+      `“I waited two hours in the lobby for a room.” There was no clean, empty ${kind}, so the visit is off. Visitors are down 15% for two days. Next time, have a ${kind} free by 16:00 and enough housekeeping to clean it.`,
+      [['Noted', 'Another guest may come in a few days.']],
     );
   }
   const wants = v.want.map(
@@ -368,7 +371,7 @@ function vipHour(h) {
         r.hold = 0;
         r.n = 1;
         S.nights++;
-        book('Hotel nights', D[r.t].fee);
+        book('Hotel nights', feeOf(r));
       }
       r.in = 1;
     },
@@ -379,37 +382,75 @@ function vipHour(h) {
     ['Carry on', 'You will hear how it went.'],
   ]);
 }
+/* a guest's own words about the best and the worst of the stay */
+const SAID = {
+  lift: [
+    'I never waited for a lift.',
+    'The lifts were fine, mostly.',
+    'I have grown old waiting for your lifts.',
+  ],
+  room: ['I slept like a stone.', 'The suite was pleasant enough.', 'The suite was a disappointment.'],
+  fun: ['Everything I came for was here.', 'I did not get to see it all.', 'There was nothing here for me.'],
+};
+const said = (k, n) => SAID[k][n >= 80 ? 0 : n >= 50 ? 1 : 2];
 function vipVerdict(t) {
   const { v, suite } = t;
   tour = null;
   S.vip = null;
   S.nextVip = dayN() + 4 + ((R() * 3) | 0);
   if (live(suite)) suite.hold = 0;
-  const lift = liftMark(t),
-    room = live(suite) && t.settled ? eff(suite) : 0,
-    got = v.want.filter((w) => t.seen.has(w)),
-    fun = (got.length / v.want.length) * 100,
-    score = Math.round((lift + room + fun) / 3),
-    miss = v.want.filter((w) => !got.includes(w)).map(nice);
-  if (score >= 68) {
+  const got = v.want.filter((w) => t.seen.has(w)),
+    miss = v.want.filter((w) => !got.includes(w)),
+    m = {
+      lift: Math.round(liftMark(t) * 0.6 + clamp(110 - avgWait() * 2, 0, 100) * 0.4), // they hear the grumbling too
+      room: Math.round(live(suite) && t.settled ? eff(suite) : 0),
+      fun: Math.round((got.length / v.want.length) * 100),
+    },
+    score = Math.round((m.lift + m.room + m.fun) / 3),
+    need = rules().vip,
+    poor = Math.min(m.lift, m.room, m.fun) < rules().worst,
+    how = score >= need && !poor ? 2 : score >= 45 ? 1 : 0,
+    pay = [0, Math.round(v.pay * 0.3), v.pay][how],
+    order = Object.keys(m).sort((a, b) => m[b] - m[a]),
+    low = order[2],
+    slow = Math.round(Math.max(0, ...t.waits)),
+    fix = {
+      lift: `Their longest wait was ${slow} minutes, and yesterday everyone else averaged ${Math.round(avgWait())}. Add lift cars, or another shaft near the suites.`,
+      room:
+        (live(suite) && why(suite)[0]) ||
+        'The suite could be happier: a winter garden within two floors helps.',
+      fun: miss
+        .map((w) =>
+          list(w).some(reach)
+            ? `The ${nice(w)} was closed or too far to reach in time.`
+            : `There was no ${nice(w)} to visit.`,
+        )
+        .join(' '),
+    }[low];
+  if (pay) book('One-offs', pay);
+  if (how === 2) {
     S.vips++;
-    book('One-offs', v.pay);
     lasting('vis', 1.4, 3);
-    sound('star');
-    toast(`${v.n} loved it. ${money(v.pay)}, and visitors up 40% for three days.`, 6000);
-  } else if (score >= 45) {
-    book('One-offs', Math.round(v.pay * 0.3));
-    toast(
-      `${v.n} had a decent stay and pays ${money(v.pay * 0.3)}. ${miss.length ? 'Missed the ' + miss.join(' and ') + '.' : lift < room ? 'The lifts were slow.' : 'The suite could be happier.'}`,
-      6000,
-    );
-  } else {
-    lasting('vis', 0.75, 2);
-    toast(
-      `${v.n} will not be back. ${miss.length ? 'No ' + miss.join(' or ') + ' to visit.' : lift < room ? 'Too long waiting for lifts.' : 'The suite was a disappointment.'}`,
-      6000,
-    );
-  }
+  } else if (!how) lasting('vis', 0.75, 2);
+  sound(how === 2 ? 'star' : how ? 'till' : 'nope');
+  const bar = (n, k) =>
+    `<span class="mark"><b>${n}</b><span class="prog"><i style="width:${m[k]}%"></i></span>${m[k]}</span>`;
+  card(
+    [`${v.n} will not be back`, `${v.n} had a decent stay`, `${v.n} loved it`][how],
+    `“${said(order[0], m[order[0]])}${m[low] < 80 ? ' ' + said(low, m[low]) : ''}”${bar('Lifts', 'lift')}${bar('Suite', 'room')}${bar('Things to do', 'fun')}<b>${score} out of 100.</b> ${
+      [
+        'Word gets around: visitors are down 25% for two days.',
+        `A tip of ${money(pay)}, but delighting a VIP takes ${need}${rules().worst ? `, with nothing below ${rules().worst}` : ''}.`,
+        `${money(pay)} for you, and 40% more visitors for three days.`,
+      ][how]
+    }${m[low] < 80 ? ` ${fix}` : ''}`,
+    [
+      [
+        how === 2 ? 'Wonderful' : 'Back to work',
+        `${S.vips} delighted VIP${S.vips === 1 ? '' : 's'} so far${S.star === 4 ? `; five stars needs ${STAR[5].vips}` : ''}.`,
+      ],
+    ],
+  );
 }
 /* once an hour; a visit that drags on past 23:00 ends with whatever was seen */
 function guestHour(h) {

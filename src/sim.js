@@ -242,6 +242,17 @@ const STAR = [
   { pop: 2500, app: 70, has: 'obs', vips: 2, hold: 72 },
 ];
 const TAX = [0, 0, 0.1, 0.2, 0.3, 0.35]; // share of rent, by star rating
+/* how hard the city is on you.
+   pay: share of catalogue income; mood: unhappy tenants pay less, and a bad name keeps new ones away;
+   leave: happiness below which tenants pack up; run: daily cost of every floor tile;
+   bonus: share of milestone money; vip: score that delights a VIP, with no mark below `worst`; debt: interest per day when overdrawn */
+const LEVELS = [
+  { n: 'Relaxed', pay: 1, mood: 0, leave: 30, run: 0, bonus: 1, vip: 68, worst: 0, debt: 0 },
+  { n: 'Standard', pay: 0.75, mood: 1, leave: 40, run: 50, bonus: 0.6, vip: 76, worst: 65, debt: 0.02 },
+  { n: 'Tough', pay: 0.6, mood: 1, leave: 45, run: 90, bonus: 0.4, vip: 82, worst: 70, debt: 0.04 },
+];
+const HAPPY = 70; // tenants at least this happy pay in full
+const rules = () => LEVELS[S.lvl];
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 /* ---------- state ---------- */
@@ -293,6 +304,24 @@ function book(k, v) {
   S.led[k] = (S.led[k] || 0) + v;
 }
 
+/* what a room or business charges today, before happiness */
+const rentOf = (r) =>
+    D[r.t].rent * rules().pay * [0.8, 1, 1.25][r.price] * (r.t === 'office' ? mod('rent') : 1),
+  feeOf = (r) => D[r.t].fee * rules().pay * [0.8, 1, D[r.t].stay ? 1.35 : 1.3][r.price],
+  /* tenants judge the whole day from 8:00 to 20:00, not just how they feel at midnight */
+  daily = (r) => (rules().mood && r.felt?.[1] ? r.felt[0] / r.felt[1] : eff(r)),
+  goodwill = (r) => (rules().mood ? clamp(daily(r) / HAPPY, 0.4, 1) : 1),
+  floorCost = () => rules().run * built.reduce((a, l) => a + l.reduce((n, v) => n + (v ? 1 : 0), 0), 0);
+/* the city's opinion follows daytime approval slowly, and bad news travels three times as fast as good. A bad name outlives the tenants who
+   gave it to you, and empty rooms let slowly until it recovers; a small new tower gets the benefit of the doubt */
+const talk = () => {
+    if (pop() > 30) {
+      const a = appr();
+      S.rep += (a - S.rep) * (a < S.rep ? 0.03 : 0.01);
+    }
+  },
+  fame = () => (rules().mood ? clamp((S.rep - 20) / 40, 0.12, 1) : 1);
+
 const hours = () => Array.from({ length: 24 }, () => [0, 0]); // lift wait by hour: [minutes, boardings]
 const logWait = (m) => {
   const w = S.w[Math.floor(hour())];
@@ -303,6 +332,8 @@ function blank() {
   S = {
     T: 6 * 60 + 30,
     cash: 420000,
+    lvl: 1,
+    rep: 75,
     star: 1,
     led: {},
     last: {},
@@ -908,7 +939,7 @@ function sched(r, z) {
         if (R() < 0.55) add(rnd(19.5, 21.5), () => errand(r, true));
       }
       S.nights++;
-      book('Hotel nights', d.fee * [0.8, 1, 1.35][r.price]);
+      book('Hotel nights', feeOf(r));
     });
   }
   /* deliveries: goods for shops and kitchens early, parcels for offices mid-morning */
@@ -925,6 +956,7 @@ function sched(r, z) {
           (dayWx === 'clear' ? 1 : 0.75) *
           [1.25, 1, 0.68][r.price] *
           mod('vis') *
+          (0.5 + 0.5 * fame()) *
           (0.5 + eff(r) / 150)) /
           (1 + 0.1 * (same - 1)),
       );
@@ -1005,8 +1037,8 @@ function midnight() {
     if (d.shaft) up += liftUpkeep(r, Math.floor((S.T - 1) / 1440) % 7 > 4);
     else up += d.up || 0;
     if (d.rent && r.n) {
-      rent += d.rent * [0.8, 1, 1.25][r.price] * (r.t === 'office' ? mod('rent') : 1);
-      if (eff(r) < 30) {
+      rent += rentOf(r) * goodwill(r);
+      if (daily(r) < rules().leave) {
         if (++r.bad > 1) {
           r.n = 0;
           r.in = 0;
@@ -1016,6 +1048,7 @@ function midnight() {
       } else r.bad = 0;
     }
   }
+  for (const r of items.values()) r.felt = null;
   book('Rent', rent);
   if (S.star === 1 && !pop() && S.cash < 100000) {
     book('One-offs', 100000); // nobody should be stuck on an empty lot with no money
@@ -1024,6 +1057,11 @@ function midnight() {
   if (rent) sound('till', 0, 0.55);
   book('City taxes', -Math.round(rent * TAX[S.star]));
   book('Upkeep and wages', -up);
+  if (rules().run) book('Cleaning and heating', -floorCost());
+  if (S.cash < 0 && rules().debt) {
+    book('Bank interest', Math.round(S.cash * rules().debt));
+    toast(`You are overdrawn, and the bank charges ${rules().debt * 100}% a day.`, 6000);
+  }
   S.last = S.led;
   S.hist.push(Object.values(S.led).reduce((a, b) => a + b, 0));
   if (S.hist.length > 30) S.hist.shift();
@@ -1042,11 +1080,12 @@ function midnight() {
 function hourly() {
   routes = null;
   dirty = true;
-  const h = Math.round(hour());
+  const h = Math.round(hour()),
+    name = fame();
   for (const r of items.values()) if (r.cars) r.waits *= 0.93; // a bad reputation fades
   if (h >= 7 && h <= 20)
     for (const r of items.values())
-      if (D[r.t].rent && !r.n && R() < [0.5, 0.34, 0.2][r.price] && reach(r)) {
+      if (D[r.t].rent && !r.n && R() < [0.5, 0.34, 0.2][r.price] * name && reach(r)) {
         r.n = D[r.t].n0;
         r.mood = 78;
         r.hungry = 0;
@@ -1060,6 +1099,15 @@ function hourly() {
             at(dayN() * 1440 + rnd(16.8, 18.8) * 60, () => leave(r));
           }
       }
+  if (h >= 8 && h <= 20) {
+    talk();
+    for (const r of items.values())
+      if (D[r.t].rent && r.n) {
+        r.felt ||= [0, 0];
+        r.felt[0] += eff(r);
+        r.felt[1]++;
+      }
+  }
   rate();
   milestones();
   if (h === 14) maybeAsk();
@@ -1228,6 +1276,13 @@ function advice() {
   const vp = vipNow();
   if (vp)
     return `${vp.n} arrives on day ${S.vip.day + 1} at 16:00 and needs a clean ${vp.tier === 3 ? 'sky suite' : 'suite'}.`;
+  if (S.cash < 0)
+    return 'You are overdrawn. Idle lift cars, empty floors and quiet businesses all cost money: trim them, or make tenants happier so they pay in full.';
+  const sour = it.filter((r) => r.n && D[r.t].rent && goodwill(r) < 0.8).length;
+  if (sour > 5)
+    return `${sour} tenants are unhappy enough to pay less than full rent. Objectives lists what bothers them.`;
+  if (fame() < 0.6)
+    return 'Your tower has a bad name, so empty rooms fill slowly and fewer visitors come. A week or two of good approval mends it.';
   const dr = it.filter((r) => r.dirty === 1).length;
   if (dr > 3 && hour() > 14) return `${dr} hotel rooms are still dirty. Add housekeeping.`;
   if (it.some((r) => r.hungry > 6))
@@ -1237,7 +1292,7 @@ function advice() {
     return `Your ${D[full.t].n.toLowerCase()} trade is overcrowded: about ${Math.round(full.away)} people a day turned away from each. Build another.`;
   if (it.filter((r) => r.n && r.bored > 3).length > 2)
     return 'Residents have nothing to do. A shop or a cinema would help.';
-  const n = it.filter((r) => r.n && D[r.t].rent && eff(r) < 38)[0];
+  const n = it.filter((r) => r.n && D[r.t].rent && eff(r) < rules().leave + 8)[0];
   if (n) return `${D[n.t].n} on floor ${n.f} is unhappy. ${why(n)[0] || ''}`;
   if (S.star === 1) {
     if (!built[row(0)].some((v) => v))
@@ -1250,13 +1305,12 @@ function advice() {
   }
   if (S.star === 1 && S.cash > 60000) {
     if (list('office').length < 7)
-      return 'First steps: pick Office, then drag along floor 2 or 3 beside the lift. Each one brings 8 people and $7,000 a day.';
+      return `First steps: pick Office, then drag along floor 2 or 3 beside the lift. Each one brings 8 people and ${money(D.office.rent * rules().pay)} a day.`;
     if (list('lift').every((l) => l.cars.length < 2))
       return 'Next: click the lift shaft and add a second car, so the morning rush does not queue.';
     return 'Keep adding offices or apartments. When an upper floor is full, drag from the lift upwards to extend it.';
   }
-  if (S.cash > 150000)
-    return 'Cash is idle. Another floor of offices or apartments will pay it back within a week.';
+  if (S.cash > 150000) return 'Cash is idle. Another floor of offices or apartments will put it to work.';
   return 'All running smoothly. Rent is paid at midnight.';
 }
 
@@ -1625,6 +1679,8 @@ function dump() {
     S: {
       T: Math.floor(S.T),
       cash: Math.round(S.cash),
+      lv: S.lvl,
+      rp: Math.round(S.rep * 10) / 10,
       star: S.star,
       last: S.last,
       led: S.led,
@@ -1689,6 +1745,8 @@ const num = (v, a, b, d) => (Number.isFinite(+v) && v !== null ? clamp(+v, a, b)
       'City taxes',
       'Recycling',
       'Upkeep and wages',
+      'Cleaning and heating',
+      'Bank interest',
       'Building',
     ])
       if (o && Number.isFinite(o[k])) r[k] = o[k];
@@ -1700,6 +1758,8 @@ function load(o) {
   S.T = num(o.S.T, 0, 1e8, 390);
   S.cash = num(o.S.cash, -1e9, 1e12, 0);
   S.star = Math.round(num(o.S.star, 1, 5, 1));
+  S.lvl = Math.round(num(o.S.lv, 0, 2, 1));
+  S.rep = num(o.S.rp, 0, 100, 75);
   S.last = ledg(o.S.last);
   S.led = ledg(o.S.led);
   S.hist = (o.S.hist || []).filter(Number.isFinite).slice(-30);
@@ -1808,7 +1868,9 @@ function load(o) {
 }
 /* a new tower is an empty lot, a budget and a crane */
 function starter() {
+  const lvl = S?.lvl ?? 1;
   blank();
+  S.lvl = lvl; // a new tower keeps the difficulty you chose
   graph();
   palette();
   S.last = {};

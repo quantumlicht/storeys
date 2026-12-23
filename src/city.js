@@ -149,6 +149,8 @@ const avgWait = () => {
   const n = S.wl.reduce((a, h) => a + h[1], 0);
   return n ? S.wl.reduce((a, h) => a + h[0], 0) / n : 0;
 };
+const KINDS = () => Object.keys(D).filter((t) => D[t].w),
+  missing = () => KINDS().filter((t) => !list(t).length);
 const MILES = [
   { id: 'ten', n: 'Business address', d: 'Own 10 offices.', r: 30000, v: () => [list('office').length, 10] },
   { id: 'lunch', n: 'Lunch rush', d: 'Serve 150 customers in one day.', r: 40000, v: () => [S.served, 150] },
@@ -179,11 +181,19 @@ const MILES = [
   {
     id: 'every',
     n: 'One of everything',
-    d: 'Have every kind of room at once.',
+    d: 'Have every kind of room, lift and stairs at once.',
     r: 250000,
-    v: () => {
-      const k = Object.keys(D).filter((t) => D[t].w);
-      return [k.filter((t) => list(t).length).length, k.length];
+    v: () => [KINDS().length - missing().length, KINDS().length],
+    left: () => {
+      const l = missing(),
+        now = l.filter((t) => D[t].s <= S.star).map((t) => D[t].n.toLowerCase()),
+        later = l.filter((t) => D[t].s > S.star).map((t) => `${D[t].n.toLowerCase()} (${D[t].s} stars)`);
+      return [
+        now.length && `Still to build: ${now.join(', ')}.`,
+        later.length && `Unlocks later: ${later.join(', ')}.`,
+      ]
+        .filter(Boolean)
+        .join(' ');
     },
   },
   {
@@ -221,6 +231,7 @@ const MILES = [
   { id: 'town', n: 'A vertical town', d: 'Reach 5,000 people.', r: 3000000, v: () => [pop(), 5000] },
   { id: 'hundred', n: 'One hundred', d: 'Open a room on floor 100.', r: 5000000, v: () => [topFloor(), 100] },
 ];
+const prize = (m) => Math.round(m.r * rules().bonus);
 function milestones() {
   const got = MILES.filter((m) => {
     if (S.done.includes(m.id)) return false;
@@ -231,7 +242,7 @@ function milestones() {
   let sum = 0;
   for (const m of got) {
     S.done.push(m.id);
-    sum += m.r;
+    sum += prize(m);
   }
   book('One-offs', sum);
   sound('till', 0, 0.8);

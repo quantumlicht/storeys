@@ -230,7 +230,8 @@ dd {
 #tools button:hover {
   background: var(--pine3);
 }
-#tools [aria-pressed='true'] {
+#tools [aria-pressed='true'],
+#tools [aria-pressed='true']:hover {
   background: var(--coral);
 }
 #toast {
@@ -842,5 +843,96 @@ span.verdict.busy {
     white-space: normal;
     overflow-wrap: anywhere;
     font-size: 13.5px;
+  }
+}
+
+.miles .left {
+  display: block;
+  font-weight: 500;
+  color: var(--gold);
+}
+#ask p > b {
+  color: var(--gold);
+}
+#ask .mark b {
+  color: inherit;
+}
+#key {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  width: 336px;
+  max-width: calc(100% - 24px);
+  max-height: 46%;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  padding: 6px;
+  background: var(--pine);
+  border-radius: 10px;
+}
+#key[hidden] {
+  display: none;
+}
+#key button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  background: none;
+  font-size: 14px;
+  text-align: left;
+}
+#key button:hover {
+  background: var(--pine2);
+}
+#key [aria-pressed='true'],
+#key [aria-pressed='true']:hover {
+  background: var(--ink);
+  color: #10312f;
+}
+#key [aria-pressed='true'] b {
+  color: inherit;
+}
+#key p {
+  grid-column: 1/-1;
+  margin: 2px 8px 4px;
+  font-size: 14px;
+  color: var(--dim);
+}
+@media (pointer: fine) {
+  #key button {
+    min-height: 30px;
+  }
+}
+#key i {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px #ffffff40;
+}
+#key span {
+  flex: 1;
+}
+#key b {
+  font-weight: 500;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+#key:has(~ #fps:not([hidden])) {
+  bottom: 48px;
+}
+@media (max-width: 1100px) {
+  #key {
+    bottom: 66px;
+  }
+}
+@media (max-width: 699px) {
+  #key,
+  #key:has(~ #fps:not([hidden])) {
+    bottom: 116px;
+    max-height: 30%;
   }
 }
