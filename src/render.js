@@ -3,7 +3,8 @@
 
 const cv = $('cv'),
   front = cv.getContext('2d', { alpha: false }),
-  back = document.createElement('canvas').getContext('2d', { alpha: false }); // the cached still scene
+  back = document.createElement('canvas').getContext('2d'); // the painted scene: street, floors, rooms, shafts
+const base = document.createElement('canvas').getContext('2d', { alpha: false }); // sky and scene combined, ready to copy
 let g = front; // whichever canvas is being drawn on
 let vw = 0,
   vh = 0,
@@ -341,52 +342,132 @@ function trolley(a, x, y) {
   box(g, x + 0.8, y - 6, 2.6, 3.4, '#d6a261');
   box(g, x - 2.4, y - 10, 3.6, 3, '#d6a261');
 }
-/* each look and pose is drawn once, then stamped */
-let stamps = new Map(),
-  stampZ = 0;
-function person(a, x, y) {
-  if (a.sz > 1) trolley(a, x + (a.face || 1) * 6.5, y);
-  const step = a.st === 'walk' || a.st === 'stair' ? (Math.sin(frame * 0.35 + a.ph) > 0 ? 1 : 2) : 0,
-    mad = a.st === 'wait' && a.w0 > 35 ? (a.w0 > 70 ? 2 : 1) : 0,
-    k = a.col + a.sk + step + mad;
-  let s = stamps.get(k);
-  if (!s) {
+/* Every look and pose sits on one sheet, drawn at exactly the size it appears on screen.
+   Copying pixels one for one is far cheaper than resizing hundreds of people each frame. */
+const LOOKS = [...COL, '#c98a2b', '#ffffff']; // the last two are couriers and cleaners
+let sheets = [],
+  sheet = null;
+function useSheet(scale, settled) {
+  if (sheet && (sheet.k === scale || !settled)) return;
+  sheet = sheets.find((s) => s.k === scale);
+  if (sheet) return;
+  const w = Math.ceil(14 * scale),
+    h = Math.ceil(20 * scale),
     s = document.createElement('canvas');
-    s.width = 14 * stampZ;
-    s.height = 20 * stampZ;
-    const c = s.getContext('2d');
-    c.scale(stampZ, stampZ);
-    c.translate(6, 20);
-    box(c, -1.7, -4.5, 1.4, step === 1 ? 3.5 : 4.5, '#27343d');
-    box(c, 0.3, -4.5, 1.4, step === 2 ? 3.5 : 4.5, '#27343d');
-    box(c, -2.4, -10.2, 4.8, 6.4, a.col, 1.6);
-    dot(c, 0, -12.3, 2.1, mad ? '#f2553d' : a.sk);
-    if (mad > 1) {
-      dot(c, 3.5, -17, 2.6, '#fff');
-      box(c, 3, -18.8, 1, 2.3, '#e4372a');
-      box(c, 3, -16, 1, 0.9, '#e4372a');
-    }
-    stamps.set(k, s);
-  }
-  g.drawImage(s, x - 6, y - 20, 14, 20);
+  s.width = w * 20;
+  s.height = h * LOOKS.length;
+  const c = s.getContext('2d');
+  LOOKS.forEach((col, r) =>
+    SKIN.forEach((skin, k) => {
+      for (let p = 0; p < 5; p++) {
+        /* poses: 0 standing, 1 and 2 walking, 3 fed up, 4 furious */
+        c.setTransform(scale, 0, 0, scale, (k * 5 + p) * w + 6 * scale, r * h + 20 * scale);
+        box(c, -1.7, -4.5, 1.4, p === 1 ? 3.5 : 4.5, '#27343d');
+        box(c, 0.3, -4.5, 1.4, p === 2 ? 3.5 : 4.5, '#27343d');
+        box(c, -2.4, -10.2, 4.8, 6.4, col, 1.6);
+        dot(c, 0, -12.3, 2.1, p > 2 ? '#f2553d' : skin);
+        if (p === 4) {
+          dot(c, 3.5, -16.8, 2.6, '#fff');
+          box(c, 3, -18.6, 1, 2.3, '#e4372a');
+          box(c, 3, -15.8, 1, 0.9, '#e4372a');
+        }
+      }
+    }),
+  );
+  sheet = { img: s, k: scale, w, h };
+  sheets = [sheet, ...sheets].slice(0, 4);
 }
-/* everything that rarely changes: sky, city, street, floors, rooms and shafts */
-function still() {
-  const h = hour(),
-    n = dark(h),
-    [s0, s1] = sky(h);
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const gy = wy(0);
-  let gr = g.createLinearGradient(0, Math.min(0, gy - 900), 0, Math.max(gy, 60));
+function pose(a) {
+  if (a.st === 'walk' || a.st === 'stair') return Math.sin(frame * 0.35 + a.ph) > 0 ? 1 : 2;
+  return a.st === 'wait' && a.w0 > 35 ? (a.w0 > 70 ? 4 : 3) : 0;
+}
+/* people in rooms, painted into the scene */
+function person(a, x, y) {
+  const row = Math.max(0, LOOKS.indexOf(a.col)),
+    col = SKIN.indexOf(a.sk) * 5 + pose(a);
+  g.drawImage(
+    sheet.img,
+    col * sheet.w,
+    row * sheet.h,
+    sheet.w,
+    sheet.h,
+    x - 6,
+    y - 20,
+    sheet.w / sheet.k,
+    sheet.h / sheet.k,
+  );
+}
+/* people on the move: gathered up, then copied straight to whole screen pixels */
+let crowd = [];
+function drawCrowd() {
+  const k = cam.z * dpr,
+    ox = (vw / 2 - cam.x * cam.z) * dpr,
+    oy = (vh / 2 - cam.y * cam.z) * dpr,
+    { img, w, h } = sheet,
+    exact = sheet.k === k,
+    dw = exact ? w : (w * k) / sheet.k,
+    dh = exact ? h : (h * k) / sheet.k;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  for (let i = 0; i < crowd.length; i += 3) {
+    const a = crowd[i];
+    a.row ??= Math.max(0, LOOKS.indexOf(a.col));
+    a.cel ??= SKIN.indexOf(a.sk) * 5;
+    g.drawImage(
+      img,
+      (a.cel + pose(a)) * w,
+      a.row * h,
+      w,
+      h,
+      Math.round(ox + (crowd[i + 1] - 6) * k),
+      Math.round(oy + (crowd[i + 2] - 20) * k),
+      dw,
+      dh,
+    );
+  }
+  crowd = [];
+}
+/* lit windows are fiddly, so each of the two skylines keeps them on a ready-made strip */
+const windows = [0, 1].map((l) => {
+  const s = document.createElement('canvas');
+  s.width = 2700;
+  s.height = 350;
+  const c = s.getContext('2d');
+  c.translate(900, 350);
+  c.fillStyle = '#ffdc96';
+  for (const [x, w, H] of city[l])
+    for (let i = 0; i < w / 9 - 1; i++)
+      for (let j = 0; j < H / 14 - 1; j++)
+        if (((x * 31 + i * 17 + j * 53) >>> 1) % 4 === 0) c.fillRect(x + 5 + i * 9, -H + 7 + j * 14, 4, 5.6);
+  return s;
+});
+const cloud = (() => {
+  const s = document.createElement('canvas');
+  s.width = 240;
+  s.height = 120;
+  const c = s.getContext('2d');
+  c.scale(2, 2);
+  for (const [a, b, r] of [
+    [0, 0, 20],
+    [22, -9, 26],
+    [48, -2, 22],
+    [70, 4, 14],
+  ])
+    dot(c, 24 + a, 36 + b, r, '#fff');
+  return s;
+})();
+function backdrop(h, n) {
+  const [s0, s1] = sky(h),
+    gy = wy(0),
+    gr = g.createLinearGradient(0, Math.min(0, gy - 900), 0, Math.max(gy, 60));
   gr.addColorStop(0, s0);
   gr.addColorStop(1, s1);
   g.fillStyle = gr;
-  g.fillRect(0, 0, vw, vh);
+  g.fillRect(0, 0, vw, clamp(gy + 2, 0, vh));
+  if (gy < vh) box(g, 0, Math.max(0, gy), vw, vh, '#70493a');
   if (n > 0.5) {
-    for (let i = 0; i < 70; i++) {
-      g.globalAlpha = (n - 0.5) * (0.6 + 0.4 * Math.sin(frame * 0.03 + i));
-      box(g, (i * 137.5) % vw, (i * 89.3) % Math.max(gy - 150, 1), 1.7, 1.7, '#fff');
-    }
+    g.fillStyle = '#fff';
+    g.globalAlpha = (n - 0.5) * 1.2;
+    for (let i = 0; i < 70; i++) g.fillRect((i * 137.5) % vw, (i * 89.3) % Math.max(gy - 150, 1), 1.7, 1.7);
     g.globalAlpha = 1;
   }
   const sp = (h - 6) / 13,
@@ -403,53 +484,117 @@ function still() {
     dot(g, x - 6, y - 4, 4, '#d9d5bd');
     dot(g, x + 6, y + 6, 3, '#d9d5bd');
   }
-  for (let i = 0; i < 5; i++) {
-    const x = ((i * 310 + S.T * 0.06 * (1 + i * 0.2)) % (vw + 300)) - 150,
-      y = 50 + ((i * 47) % 190);
-    g.globalAlpha = S.wx === 'clear' ? 0.55 - n * 0.35 : 0.85 - n * 0.4;
-    for (const [a, b, r] of [
-      [0, 0, 20],
-      [22, -9, 26],
-      [48, -2, 22],
-      [70, 4, 14],
-    ])
-      dot(g, x + a, y + b, r, '#fff');
-    g.globalAlpha = 1;
-  }
-  /* skyline: two parallax layers */
+  g.globalAlpha = S.wx === 'clear' ? 0.55 - n * 0.35 : 0.85 - n * 0.4;
+  for (let i = 0; i < 5; i++)
+    g.drawImage(
+      cloud,
+      ((i * 310 + S.T * 0.03 * (1 + i * 0.2)) % (vw + 300)) - 174,
+      14 + ((i * 47) % 190),
+      120,
+      60,
+    );
   for (const l of [0, 1]) {
     const z = cam.z * (l ? 0.75 : 0.55),
       ox = vw / 2 - cam.x * z * 0.55 - 420 * z * (l ? 0.7 : 0.5);
     g.fillStyle = mix(l ? '#7fb0b5' : '#a9d3d3', l ? '#2b2f5f' : '#3b3d73', n);
-    const lit = [];
+    g.globalAlpha = 1;
     for (const [x, w, H, k] of city[l]) {
-      const X = ox + (x + 0) * z,
+      const X = ox + x * z,
         Y = gy - H * z;
       if (X > vw || X + w * z < 0) continue;
-      g.fillRect(X, Y, w * z, H * z + 2);
+      g.fillRect(X, Y, w * z + 0.5, H * z + 1);
       if (k === 1) g.fillRect(X + w * z * 0.3, Y - 12 * z, w * z * 0.4, 12 * z);
       if (k === 2) g.fillRect(X + w * z * 0.48, Y - 22 * z, 2, 22 * z);
-      if (n > 0.3)
-        for (let i = 0; i < w / 9 - 1; i++)
-          for (let j = 0; j < H / 14 - 1; j++)
-            if (((x * 31 + i * 17 + j * 53) >>> 1) % 4 === 0)
-              lit.push(X + (5 + i * 9) * z, Y + (7 + j * 14) * z, 4 * z);
     }
-    g.fillStyle = `rgba(255,220,150,${(n - 0.3) * (l ? 0.7 : 0.4)})`;
-    g.beginPath();
-    for (let i = 0; i < lit.length; i += 3) g.rect(lit[i], lit[i + 1], lit[i + 2], lit[i + 2] * 1.4);
-    g.fill();
+    if (n > 0.32) {
+      g.globalAlpha = (n - 0.3) * (l ? 0.7 : 0.4);
+      g.drawImage(windows[l], ox - 900 * z, gy - 350 * z, 2700 * z, 350 * z);
+    }
   }
-  g.save();
-  g.translate(vw / 2, vh / 2);
-  g.scale(cam.z, cam.z);
-  g.translate(-cam.x, -cam.y);
-  const L = cam.x - vw / 2 / cam.z - 20,
-    Rr = cam.x + vw / 2 / cam.z + 20,
-    T = cam.y - vh / 2 / cam.z,
-    Bt = cam.y + vh / 2 / cam.z;
+  g.globalAlpha = 1;
+}
+/* what a room looks like right now, packed into a number so changes are cheap to spot */
+function look(r, h, n) {
+  const d = D[r.t],
+    off = d.n0
+      ? !r.n || (r.t === 'office' && !r.in) || (r.t !== 'office' && (h > 23 || h < 6 || (!r.in && n > 0.3)))
+      : !isOpen(r);
+  return (
+    Math.min(r.in | 0, Math.floor((r.w * CW) / 8)) +
+    (off ? 32 : 0) +
+    (d.n0 && !r.n ? 64 : 0) +
+    (r.dirty ? 128 : 0)
+  );
+}
+function paintRoom(r, h, n) {
+  const y = FY(r.f),
+    X = r.x * CW,
+    rw = r.w * CW;
+  const s = sprite(
+    r.t,
+    ((r.id * 7 + r.x) % 12) % ({ office: 6, apt: 4, shop: 7, hotel: 2, garden: 7 }[r.t] || 1),
+    r.w,
+  );
+  g.drawImage(s, X, y - s.ex, rw, FH + s.ex);
+  const d = D[r.t],
+    now = look(r, h, n),
+    k = now & 31,
+    off = now & 32;
+  r.seen = now;
+  for (let i = 0; i < k; i++) {
+    const a = ((r.id * 13 + i * 29) % 97) / 97,
+      px = X + 5 + ((i + 0.25 + a * 0.5) * (rw - 10)) / k;
+    person({ st: 'in', col: COL[(r.id + i * 3) % 8], sk: SKIN[(r.id + i) % 4], ph: 0 }, px, y + 33);
+  }
+  if (off)
+    box(
+      g,
+      X,
+      y,
+      rw,
+      33,
+      d.n0 && !r.n ? (r.t === 'hotel' ? '#13263a66' : '#dfe8e6c8') : `rgba(16,24,58,${0.18 + n * 0.42})`,
+    );
+  if (d.n0 && !r.n && r.t !== 'hotel') {
+    box(g, X + rw / 2 - 15, y + 11, 30, 11, '#fff', 2);
+    g.fillStyle = '#c8402b';
+    g.font = '600 7px Lexend,sans-serif';
+    g.textAlign = 'center';
+    g.fillText('To let', X + rw / 2, y + 19);
+  }
+  if (r.dirty) {
+    box(g, X + 4, y + 22, 6, 8, '#f3a712', 1);
+    box(g, X + 13, y + 8, 1.4, 22, '#7a4b32');
+    tri(g, '#f4f1ea', X + 10, y + 32, X + 13.7, y + 25, X + 17, y + 32);
+  }
+}
+const aim = () => {
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.translate(vw / 2 + MARGIN, vh / 2 + MARGIN);
+  g.scale(shot.z, shot.z);
+  g.translate(-shot.x, -shot.y);
+};
+/* paint the scene for the current camera, with a margin so small moves need no repaint */
+const MARGIN = 140;
+let shot = { x: 0, y: 0, z: 0, n: 0, wx: '' };
+function paintScene(h, n) {
+  const snow = S.wx === 'snow',
+    c = back.canvas,
+    w = Math.round((vw + MARGIN * 2) * dpr),
+    hh = Math.round((vh + MARGIN * 2) * dpr);
+  if (c.width !== w || c.height !== hh) {
+    c.width = w;
+    c.height = hh;
+  }
+  shot = { x: cam.x, y: cam.y, z: cam.z, n, wx: S.wx, tool: !!tool };
+  g = back;
+  aim();
+  const L = cam.x - (vw / 2 + MARGIN) / cam.z - 20,
+    Rr = cam.x + (vw / 2 + MARGIN) / cam.z + 20,
+    T = cam.y - (vh / 2 + MARGIN) / cam.z,
+    Bt = cam.y + (vh / 2 + MARGIN) / cam.z;
+  g.clearRect(L, T, Rr - L, Bt - T);
   /* street and soil */
-  const snow = S.wx === 'snow';
   for (let i = 0; i < 14; i++) {
     const x = i < 7 ? -40 - i * 74 : W * CW + 40 + (i - 7) * 74;
     box(g, x - 1.5, -22, 3, 22, '#6d452d');
@@ -579,46 +724,10 @@ function still() {
   for (const r of items.values()) {
     if (D[r.t].shaft) continue;
     const y = FY(r.f),
-      X = r.x * CW,
-      rw = r.w * CW;
-    if (X > Rr || X + rw < L || y > Bt || y + FH < T - 30) continue;
-    const s = sprite(
-      r.t,
-      ((r.id * 7 + r.x) % 12) % ({ office: 6, apt: 4, shop: 7, hotel: 2, garden: 7 }[r.t] || 1),
-      r.w,
-    );
-    g.drawImage(s, X, y - s.ex, rw, FH + s.ex);
-    const d = D[r.t],
-      k = Math.min(r.in | 0, Math.floor(rw / 8));
-    for (let i = 0; i < k; i++) {
-      const a = ((r.id * 13 + i * 29) % 97) / 97,
-        px = X + 5 + ((i + 0.25 + a * 0.5) * (rw - 10)) / k;
-      person({ st: 'in', col: COL[(r.id + i * 3) % 8], sk: SKIN[(r.id + i) % 4], ph: 0 }, px, y + 33);
-    }
-    const off = d.n0
-      ? !r.n || (r.t === 'office' && !r.in) || (r.t !== 'office' && (h > 23 || h < 6 || (!r.in && n > 0.3)))
-      : !isOpen(r);
-    if (off)
-      box(
-        g,
-        X,
-        y,
-        rw,
-        33,
-        d.n0 && !r.n ? (r.t === 'hotel' ? '#13263a66' : '#dfe8e6c8') : `rgba(16,24,58,${0.18 + n * 0.42})`,
-      );
-    if (d.n0 && !r.n && r.t !== 'hotel') {
-      box(g, X + rw / 2 - 15, y + 11, 30, 11, '#fff', 2);
-      g.fillStyle = '#c8402b';
-      g.font = '600 7px Lexend,sans-serif';
-      g.textAlign = 'center';
-      g.fillText('To let', X + rw / 2, y + 19);
-    }
-    if (r.dirty) {
-      box(g, X + 4, y + 22, 6, 8, '#f3a712', 1);
-      box(g, X + 13, y + 8, 1.4, 22, '#7a4b32');
-      tri(g, '#f4f1ea', X + 10, y + 32, X + 13.7, y + 25, X + 17, y + 32);
-    }
+      X = r.x * CW;
+    r.seen = -1;
+    if (X > Rr || X + r.w * CW < L || y > Bt || y + FH < T - 30) continue;
+    paintRoom(r, h, n);
   }
   /* shafts */
   for (const r of items.values()) {
@@ -644,38 +753,102 @@ function still() {
     box(g, X + 4, y - 9, 28, 9, '#8b979c', 1);
     dot(g, X + 18, y - 4.5, 3, '#4a545c');
   }
-  g.restore();
+  g = front;
 }
-/* the still scene is redrawn when the view or the building changes, and a few times a second as rooms change */
+/* The sky and the painted scene are combined into one finished picture, `base`. A normal frame copies that
+   and draws only what moves. Rooms are touched up a few at a time as they change; the scene is repainted
+   only for a new view, a building change, or a step in the light. */
 let stale = true,
-  seen = '',
-  backT = 0;
+  zoomed = 0,
+  lastZ = 0,
+  touch = [],
+  lookT = 0,
+  baseT = 0,
+  baseKey = '',
+  baseGap = 150;
+function compose(h, n) {
+  const t0 = performance.now(),
+    k = cam.z / shot.z,
+    dx = (shot.x - (vw / 2 + MARGIN) / shot.z - cam.x) * cam.z + vw / 2,
+    dy = (shot.y - (vh / 2 + MARGIN) / shot.z - cam.y) * cam.z + vh / 2;
+  if (base.canvas.width !== cv.width || base.canvas.height !== cv.height) {
+    base.canvas.width = cv.width;
+    base.canvas.height = cv.height;
+  }
+  g = base;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  backdrop(h, n);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  if (k === 1) g.drawImage(back.canvas, Math.round(dx * dpr), Math.round(dy * dpr));
+  else g.drawImage(back.canvas, dx * dpr, dy * dpr, back.canvas.width * k, back.canvas.height * k);
+  if (n > 0) box(g, 0, 0, cv.width, cv.height, `rgba(18,20,64,${n * 0.13})`);
+  g = front;
+  baseT = performance.now();
+  baseGap = clamp((baseT - t0) * 30, 120, 900); // slower machines refresh the sky less often
+}
 function draw() {
   const h = hour(),
     n = dark(h),
+    light = Math.round(n * 4) / 4,
     snow = S.wx === 'snow',
-    now = performance.now(),
-    view = `${cam.x.toFixed(2)},${cam.y.toFixed(2)},${cam.z.toFixed(3)},${cv.width},${cv.height},${!!tool}`,
-    z = Math.min(4, Math.ceil(cam.z * dpr));
+    now = performance.now();
   frame++;
-  if (z !== stampZ) {
-    stampZ = z;
-    stamps = new Map();
+  if (cam.z !== lastZ) {
+    lastZ = cam.z;
+    zoomed = now;
   }
-  if (stale || view !== seen || (speed && now - backT > 180)) {
-    if (back.canvas.width !== cv.width || back.canvas.height !== cv.height) {
-      back.canvas.width = cv.width;
-      back.canvas.height = cv.height;
-    }
-    g = back;
-    still();
-    g = front;
+  const settled = now - zoomed > 120;
+  useSheet(cam.z * dpr, settled);
+  const k = cam.z / shot.z,
+    left = (shot.x - (vw / 2 + MARGIN) / shot.z - cam.x) * cam.z + vw / 2,
+    top = (shot.y - (vh / 2 + MARGIN) / shot.z - cam.y) * cam.z + vh / 2,
+    covers = left <= 0 && top <= 0 && left + (vw + MARGIN * 2) * k >= vw && top + (vh + MARGIN * 2) * k >= vh,
+    key = cam.x + ',' + cam.y + ',' + cam.z + ',' + cv.width + ',' + cv.height;
+  let fresh = false;
+  if (
+    stale ||
+    !covers ||
+    shot.n !== light ||
+    shot.wx !== S.wx ||
+    shot.tool !== !!tool ||
+    k > 1.4 ||
+    k < 0.7 ||
+    (k !== 1 && settled)
+  ) {
+    paintScene(h, light);
     stale = false;
-    seen = view;
-    backT = now;
+    touch = [];
+    fresh = true;
+  } else {
+    if (now - lookT > 120 && !touch.length) {
+      lookT = now;
+      for (const r of items.values()) if (r.seen >= 0 && r.seen !== look(r, h, light)) touch.push(r);
+    }
+    if (touch.length && key === baseKey && k === 1) {
+      /* touch up a few rooms, in the scene and in the finished picture */
+      const some = touch.splice(0, 8).filter((r) => items.has(r.id));
+      g = back;
+      aim();
+      for (const r of some) paintRoom(r, h, light);
+      g = base;
+      g.setTransform(
+        dpr * cam.z,
+        0,
+        0,
+        dpr * cam.z,
+        (vw / 2 - cam.x * cam.z) * dpr,
+        (vh / 2 - cam.y * cam.z) * dpr,
+      );
+      for (const r of some) paintRoom(r, h, light);
+      g = front;
+    }
+  }
+  if (fresh || key !== baseKey || (speed && now - baseT > baseGap)) {
+    compose(h, n);
+    baseKey = key;
   }
   g.setTransform(1, 0, 0, 1, 0, 0);
-  g.drawImage(back.canvas, 0, 0);
+  g.drawImage(base.canvas, 0, 0);
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.save();
   g.translate(vw / 2, vh / 2);
@@ -697,6 +870,7 @@ function draw() {
     for (const c of r.cars) {
       const rest = r.cars.indexOf(c) >= on && !c.load.length;
       const cy = -(c.y + 1) * FH;
+      if (cy > Bt || cy + FH < T) continue;
       g.strokeStyle = '#0b1418';
       g.lineWidth = 1;
       g.beginPath();
@@ -717,7 +891,8 @@ function draw() {
         const a = c.load[i],
           px = X + 8.5 + (i % 5) * 4.6,
           py = cy + 30 - (i > 4 ? 3 : 0);
-        person(a, px, py);
+        if (a.sz > 1) trolley(a, px + 4, py);
+        crowd.push(a, px, py);
       }
       if (c.load.reduce((n, a) => n + a.sz, 0) >= D[r.t].cap) box(g, X + 4, cy + 4, 28, 2.4, '#ff5a3c');
     }
@@ -740,8 +915,13 @@ function draw() {
     if (a.st === 'ride') continue;
     const y = -(a.st === 'stair' ? a.y : a.f) * FH - 3;
     if (y < T || y - 20 > Bt || a.x * CW < L || a.x * CW > Rr) continue;
-    person(a, a.x * CW, a.f === 0 && (a.x < 0 || a.x > W || !B(0, a.x | 0)) ? 0 : y);
+    const Y = a.f === 0 && (a.x < 0 || a.x > W || !B(0, a.x | 0)) ? 0 : y;
+    if (a.sz > 1) trolley(a, a.x * CW + (a.face || 1) * 6.5, Y);
+    crowd.push(a, a.x * CW, Y);
   }
+  g.save();
+  drawCrowd();
+  g.restore();
   /* crane on the highest point */
   {
     let tf = 0,
@@ -881,8 +1061,7 @@ function draw() {
     }
   }
   g.restore();
-  if (n > 0) box(g, 0, 0, vw, vh, `rgba(18,20,64,${n * 0.13})`);
-  if (S.wx !== 'clear') {
+  if (S.wx !== 'clear' && GFX.mode !== 'fast') {
     const t = S.T * 0.004;
     for (const [a, b, c] of flakes) {
       const X = ((a + (snow ? Math.sin(t * 3 + c * 9) * 0.02 : t * 0.2)) % 1) * vw,

@@ -357,6 +357,7 @@ function menu(mode) {
        `<label class="vol">${l}<input type="range" id="vol-${k}" data-vol="${k}" min="0" max="100" value="${Math.round(VOL[k] * 100)}"></label>`,
    )
    .join('')}
+ <h3>Graphics</h3><p>If the game stutters, try Fast. It draws a softer picture at up to 30 frames a second.</p><div class="row"><button data-gfx="auto" aria-pressed="${GFX.mode === 'auto'}">Automatic</button><button data-gfx="fast" aria-pressed="${GFX.mode === 'fast'}">Fast</button><button data-gfx="fps" aria-pressed="${GFX.fps}">Show frame rate</button></div>
  <h3 style="margin-top:14px">Your game</h3><p>It saves in this browser every night. Copy the code below to move it to another device or keep a backup.</p><textarea id="code" aria-label="Save code" spellcheck="false"></textarea><div class="row"><button data-k="copy">Copy save code</button><button data-k="load">Load pasted code</button><button data-k="new">New tower</button></div>`;
   $('code').value = btoa(JSON.stringify(dump()));
   e.hidden = false;
@@ -448,6 +449,14 @@ function goalsBody() {
    return `<li class="${ok ? 'ok' : ''}"><b>${ok ? '✓ ' : ''}${m.n}</b><span>${ok ? 'Paid' : money(m.r)}</span><small>${m.d}</small>${ok ? '' : `<div class="prog"><i style="width:${clamp((a / b) * 100, 0, 100)}%"></i></div>`}</li>`;
  }).join('')}</ul>`;
 }
+$('dlg').addEventListener('click', (e) => {
+  const v = e.target.closest('button')?.dataset.gfx;
+  if (!v) return;
+  if (v === 'fps') setGfx('fps', !GFX.fps);
+  else setGfx('mode', v);
+  for (const b of $('dlg').querySelectorAll('[data-gfx]'))
+    b.setAttribute('aria-pressed', b.dataset.gfx === 'fps' ? GFX.fps : b.dataset.gfx === GFX.mode);
+});
 /* one series per chart, so no legend; the line under the title reads out the bar you point at */
 function bars(id, title, vals, name, fmt, tick) {
   const hi = Math.max(0, ...vals.map((v) => v ?? 0)),
@@ -602,12 +611,33 @@ $('dlg').addEventListener('click', async (e) => {
 });
 
 /* ---------- camera and pointer ---------- */
+/* graphics choices are remembered; 'auto' starts sharp and steps down only if frames stay slow */
+const VERSION = new URL(document.currentScript.src).searchParams.get('v') || 'dev',
+  GFX = { mode: 'auto', fps: false };
+try {
+  const o = JSON.parse(localStorage.getItem('storeys-graphics'));
+  if (o?.mode === 'fast') GFX.mode = 'fast';
+  GFX.fps = o?.fps === true;
+} catch {}
 let quality = 1;
+function setGfx(k, v) {
+  GFX[k] = v;
+  try {
+    localStorage.setItem('storeys-graphics', JSON.stringify(GFX));
+  } catch {}
+  quality = 1;
+  slow = 16;
+  $('fps').hidden = !GFX.fps;
+  size();
+}
 function size() {
   vw = cv.clientWidth;
   vh = cv.clientHeight;
   /* very large windows and slow machines get fewer pixels, never less than one per CSS pixel times quality */
-  dpr = Math.min(devicePixelRatio || 1, 2, Math.max(1, Math.sqrt(5e6 / (vw * vh || 1)))) * quality;
+  dpr =
+    GFX.mode === 'fast'
+      ? 0.75
+      : Math.min(devicePixelRatio || 1, 2, Math.max(1, Math.sqrt(5e6 / (vw * vh || 1)))) * quality;
   cv.width = Math.round(vw * dpr);
   cv.height = Math.round(vh * dpr);
   stale = true;
@@ -800,7 +830,9 @@ addEventListener('keydown', (e) => {
 let last = 0,
   uiT = 0;
 let camWas = '',
-  slow = 16;
+  slow = 16,
+  beats = [],
+  beatT = 0;
 const camKey = () => cam.x + ',' + cam.y + ',' + cam.z;
 function loop(t) {
   requestAnimationFrame(loop);
@@ -808,12 +840,22 @@ function loop(t) {
   const gap = t - last,
     open = !$('dlg').hidden || !$('ask').hidden,
     still = !speed && !drag && !ghost && !pinch && !stale && camKey() === camWas;
-  if (gap < (open ? 200 : still ? 48 : 14)) return;
+  if (gap < (open ? 200 : still ? 48 : GFX.mode === 'fast' ? 30 : 14)) return;
   camWas = camKey();
   const dt = Math.min(0.05, gap / 1000 || 0);
   last = t;
   /* if frames stay slow while playing, draw fewer pixels */
-  if (speed && !open && gap < 500) {
+  if (GFX.fps) {
+    beats.push(gap);
+    if (t - beatT > 1000) {
+      const sum = beats.reduce((a, b) => a + b, 0);
+      $('fps').textContent =
+        `${Math.round((beats.length / sum) * 1000)} fps, slowest ${Math.round(Math.max(...beats))} ms, ${pop().toLocaleString('en-US')} people, ${cv.width} × ${cv.height}, v${VERSION}`;
+      beats = [];
+      beatT = t;
+    }
+  }
+  if (speed && !open && GFX.mode === 'auto' && gap < 500) {
     slow = slow * 0.97 + gap * 0.03;
     if (slow > 32 && quality > 0.6) {
       quality *= 0.75;
@@ -845,13 +887,14 @@ function loop(t) {
     }
   }
   draw();
-  if (t - uiT > 300) {
+  if (t - uiT > 400) {
     ambience(Math.min(1, (t - uiT) / 1000));
     uiT = t;
     ui();
   }
 }
 function start() {
+  $('fps').hidden = !GFX.fps;
   size();
   let ok = false;
   try {

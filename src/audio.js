@@ -33,8 +33,10 @@ function brown(d) {
   for (let i = 0; i < d.length; i++) d[i] = (v = v * 0.996 + (R() * 2 - 1) * 0.06) * 1.6;
 }
 /* a room of people: pulse trains through two moving resonances each, with pauses between phrases */
+let voiceNo = 0;
 function murmur(d, rate) {
-  for (let v = 0; v < 12; v++) {
+  {
+    const v = voiceNo++;
     const f0 = v % 2 ? rnd(95, 140) : rnd(170, 230);
     let ph = 0,
       env = 0,
@@ -353,55 +355,47 @@ function soundAt(name, f, x, gain = 1) {
 }
 
 /* ---------- background ---------- */
+/* built a small piece at a time, because generating it all at once would freeze the game for a moment */
 function loops(o) {
-  const mk = (secs, fn, filters, rate) => {
-    let span;
-    const s = o.ac.createBufferSource();
-    s.buffer = buffer(
-      o.ac,
-      secs,
-      (d, r) => {
-        fn(d, r);
-        span = seamless(d, r);
-      },
-      1,
-      rate,
-    );
-    s.loop = true;
-    [s.loopStart, s.loopEnd] = span;
-    const v = o.g(0, o.amb);
-    let n = s;
-    for (const [type, f, q = 0.7] of filters) {
-      const b = o.ac.createBiquadFilter();
-      b.type = type;
-      b.frequency.value = f;
-      b.Q.value = q;
-      n = n.connect(b);
-    }
-    n.connect(v);
-    s.start(0, span[0]);
-    return v.gain;
-  };
-  return {
-    traffic: mk(7, brown, [['lowpass', 420]]),
-    wind: mk(6, white, [
-      ['bandpass', 480, 0.9],
-      ['lowpass', 900],
-    ]),
-    rain: mk(5, white, [
-      ['highpass', 1400],
-      ['lowpass', 8500],
-    ]),
-    people: mk(
-      8,
-      murmur,
-      [
-        ['highpass', 180],
-        ['lowpass', 2600],
-      ],
-      16000,
-    ), // voices need no high frequencies, and this keeps the first click quick
-  };
+  const live = {},
+    add = (name, secs, fn, passes, rate, filters) => {
+      const b = o.ac.createBuffer(1, Math.floor(secs * rate), rate),
+        d = b.getChannelData(0);
+      for (let i = 0; i < passes; i++) o.jobs.push(() => fn(d, rate));
+      o.jobs.push(() => {
+        const s = o.ac.createBufferSource(),
+          v = o.g(0, o.amb);
+        [s.loopStart, s.loopEnd] = seamless(d, rate);
+        s.buffer = b;
+        s.loop = true;
+        let n = s;
+        for (const [type, f, q = 0.7] of filters) {
+          const k = o.ac.createBiquadFilter();
+          k.type = type;
+          k.frequency.value = f;
+          k.Q.value = q;
+          n = n.connect(k);
+        }
+        n.connect(v);
+        s.start(0, s.loopStart);
+        live[name] = v.gain;
+      });
+    };
+  o.jobs = [];
+  add('traffic', 7, brown, 1, 8000, [['lowpass', 420]]);
+  add('wind', 6, white, 1, 8000, [
+    ['bandpass', 480, 0.9],
+    ['lowpass', 900],
+  ]);
+  add('rain', 4, white, 1, 24000, [
+    ['highpass', 1400],
+    ['lowpass', 8500],
+  ]);
+  add('people', 6, murmur, 12, 16000, [
+    ['highpass', 180],
+    ['lowpass', 2600],
+  ]);
+  return live;
 }
 const amb = (o = A) => ({ ac: o.ac, noise: o.noise, to: o.amb });
 function drop() {
@@ -448,12 +442,13 @@ function bird() {
 function ambience(secs) {
   if (!A || A.ac.state !== 'running') return;
   const t = A.ac.currentTime,
-    set = (p, v, k = 0.5) => p.setTargetAtTime(v, t, k),
+    set = (p, v, k = 0.5) => p?.setTargetAtTime(v, t, k),
     paused = !speed && $('dlg').hidden;
   set(A.fx.gain, VOL.fx, 0.05);
   set(A.amb.gain, VOL.amb * (paused ? 0.3 : 1), 0.25);
   if (!VOL.amb) return;
   A.loops ||= loops(A);
+  A.jobs.shift()?.();
   const h = hour(),
     night = dark(h),
     street = clamp(1 + cam.y / 900, 0.15, 1), // 1 at street level, fading with height

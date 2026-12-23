@@ -283,6 +283,7 @@ function blank() {
   dirty = stale = true;
 }
 function fill(r, v) {
+  rev++;
   for (let f = r.lo ?? r.f; f <= (r.hi ?? r.f); f++)
     for (let x = r.x; x < r.x + r.w; x++) {
       occ[row(f)][x] = v;
@@ -994,14 +995,23 @@ function clean() {
 }
 
 /* ---------- mood and rating ---------- */
-function noise(r) {
+/* noise and greenery only change when something is built, so each room remembers its answer */
+let rev = 0;
+const remember = (key, fn) => (r) => {
+  if (r[key + 'At'] !== rev) {
+    r[key + 'At'] = rev;
+    r[key] = fn(r);
+  }
+  return r[key];
+};
+const noise = remember('hush', (r) => {
   if (!D[r.t].quiet) return 0;
   let n = 0;
   for (const o of items.values())
     if (D[o.t].loud && Math.abs(o.f - r.f) < 2 && o.x < r.x + r.w + 3 && o.x + o.w + 3 > r.x) n += 14;
   return Math.min(n, 36);
-}
-const green = (r) => (list('garden').some((g) => Math.abs(g.f - r.f) < 3) ? 10 : 0);
+});
+const green = remember('leaf', (r) => (list('garden').some((g) => Math.abs(g.f - r.f) < 3) ? 10 : 0));
 function eff(r) {
   return clamp(r.mood - noise(r) + green(r) - [-12, 0, 14][r.price] - (r.hungry || 0), 0, 100);
 }
@@ -1279,6 +1289,7 @@ function commit(pl) {
   ui();
 }
 function remove(r, silent) {
+  rev++;
   fill(r, 0);
   items.delete(r.id);
   for (const c of r.cars || [])

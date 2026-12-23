@@ -31,6 +31,10 @@ Each lift has a timetable: how many cars run, and where idle ones wait, for four
 
 The files are plain scripts sharing one scope, loaded in that order, so the game also runs from `file://`. Most balance numbers are in `D`, `STAR` and `TAX` at the top of `sim.js`.
 
+## Releasing
+
+Raise the `?v=` number on every script and the stylesheet in `index.html`, so browsers fetch the new files instead of mixing them with cached ones. Menu > Show frame rate displays it.
+
 ## Tests
 
 `python3 tests/sounds.py` renders every effect offline, checks level and length, and writes WAVs to `tests/shots/`.
