@@ -354,7 +354,7 @@ let tipGoal = null,
   glide = null,
   ping = null;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-function goTo(l, name = '') {
+function goTo(l, name = '', f = null) {
   l = l.filter((r) => !r.id || live(r));
   if (!l.length) return toast('It is no longer there.');
   shut();
@@ -362,7 +362,7 @@ function goTo(l, name = '') {
   who = null;
   follow = false;
   if (tour) tour.follow = false;
-  pins = { l, i: 0, name };
+  pins = { l, i: 0, name, f }; // f: the storey to look at when the places are lifts
   visitPin();
 }
 function visitPin() {
@@ -373,7 +373,7 @@ function visitPin() {
     pins.i %= pins.l.length;
     return visitPin();
   }
-  const f = r.cars ? clamp(liftCheck(r).floor ?? 0, r.lo, r.hi) : r.f, // a lift is shown where its queue was longest
+  const f = r.cars ? clamp(pins.f ?? liftCheck(r).floor ?? 0, r.lo, r.hi) : r.f, // a lift is shown where its queue was longest
     z = clamp(cam.z, vw < 600 ? 1.1 : 1.3, 2.4);
   sel = r.id || 0;
   glide = {
@@ -659,7 +659,7 @@ function menu(mode) {
     return;
   }
   e.innerHTML = `<header><h2>${mode === 'win' ? 'Five stars' : 'Menu'}</h2><button class="x" data-k="close" aria-label="Close">✕</button></header>${mode === 'win' ? `<p>${pop().toLocaleString('en-US')} people live, work and sleep in your tower. It took ${dayN() + 1} days. Keep building if you like.</p>` : ''}
- <h3>How it works</h3><p>Pick something to build, then click or drag. Drag across several floors to fill them. With nothing selected, drag to look around and click any room, lift or person for details.</p><p>Waiting for lifts is what upsets people most. Keep homes and hotel rooms three cells away from cafés, shops and restaurants. City taxes take a bigger share of rent as your rating rises, and building costs climb with height. ${rules().mood ? `Tenants below ${HAPPY} happiness pay less than full rent, and a tower with low approval fills slowly. ` : ''}Below ${rules().leave} happiness, they leave after two days.</p><p><b>Happiness</b> is one room’s score out of 100. Lift waits, noise, high prices and missing lunch lower it; a winter garden raises it. <b>Approval</b> is the average across everyone in the tower.</p><p><b>Businesses</b> make money from a few customers a day, so watch the busiest hour. Click one for its verdict. Overcrowded ones turn people away: tenants go hungry and you lose sales. From two stars, residents also want somewhere to go, such as a shop or cinema.</p><p><b>Lift timetables:</b> click a lift to choose how many cars run, where idle ones wait at each time of day, and which floors it serves. Couriers and cleaners push trolleys that fill passenger lifts unless you build a service lift. From three stars, porters use it at night to empty the bins.</p><p>The <b>Report</b> shows your profit, which lifts need more cars, and how much each floor cell earns. <b>Show me</b> next to any message takes you to the spot. <b>Objectives</b> lists what each star needs and the milestones that pay a bonus. Every few days someone will ask you to make a decision; the game pauses while you choose.</p><p>Keys: space pauses, 1 to 4 set speed, arrows pan, + and − zoom, G opens objectives, D makes lifts see-through, Z colors rooms by type, M mutes, Ctrl+Z undoes, Esc or right click puts a tool down. On touch, use two fingers to pan and zoom while building.</p>
+ <h3>How it works</h3><p>Pick something to build, then click or drag. Drag across several floors to fill them. With nothing selected, drag to look around and click any room, lift or person for details.</p><p>Waiting for lifts is what upsets people most. Keep homes and hotel rooms three cells away from cafés, shops and restaurants. City taxes take a bigger share of rent as your rating rises, and building costs climb with height. ${rules().mood ? `Tenants below ${HAPPY} happiness pay less than full rent, and a tower with low approval fills slowly. ` : ''}Below ${rules().leave} happiness, they leave after two days.</p><p><b>Happiness</b> is one room’s score out of 100. Lift waits, noise, high prices and missing lunch lower it; a winter garden raises it. <b>Approval</b> is the average across everyone in the tower.</p><p><b>Businesses</b> make money from a few customers a day, so watch the busiest hour. Click one for its verdict. Overcrowded ones turn people away: tenants go hungry and you lose sales. From two stars, residents also want somewhere to go, such as a shop or cinema.</p><p><b>Lift timetables:</b> click a lift to choose how many cars run, where idle ones wait at each time of day, and which floors it serves. Couriers and cleaners push trolleys that fill passenger lifts unless you build a service lift. From three stars, porters use it at night to empty the bins.</p><p>The <b>Report</b> shows your profit, which lifts need more cars, which storeys are bottlenecked, and how much each floor cell earns. <b>Show me</b> next to any message takes you to the spot. <b>Objectives</b> lists what each star needs and the milestones that pay a bonus. Every few days someone will ask you to make a decision; the game pauses while you choose.</p><p>Keys: space pauses, 1 to 4 set speed, arrows pan, + and − zoom, G opens objectives, D makes lifts see-through, Z colors rooms by type, M mutes, Ctrl+Z undoes, Esc or right click puts a tool down. On touch, use two fingers to pan and zoom while building.</p>
  <h3>Difficulty</h3><p id="lvl-note">${lvlNote()}</p><div class="row">${LEVELS.map((l, i) => `<button data-lvl="${i}" aria-pressed="${S.lvl === i}">${l.n}</button>`).join('')}</div>
  <h3 style="margin-top:14px">Building keys</h3><p>Press a key again to put the tool down. Hold Shift to build over existing rooms: the old room’s 40% refund comes off the price.</p><dl class="keys">${Object.entries(
    KEYS,
@@ -817,6 +817,38 @@ function bars(id, title, vals, name, fmt, tick) {
   const say = (i) => `${name(i)}: ${fmt(vals[i])}`;
   return `<h3>${title}</h3><p class="read" id="${id}">${hi > 0 ? 'Highest, ' + say(top) : ''}</p><div class="bars" data-for="${id}">${vals.map((v, i) => `<div tabindex="0" role="img" aria-label="${v === null ? name(i) + ': no trips' : say(i)}"><i class="${v < 0 ? 'neg' : ''}" style="height:${(Math.abs(v || 0) / span) * 100}%;bottom:${((v < 0 ? v - lo : -lo) / span) * 100}%"></i></div>`).join('')}</div><div class="ticks">${vals.map((_, i) => `<span>${tick(i)}</span>`).join('')}</div>`;
 }
+/* the storeys that cost everyone the most time, each with its cause */
+function jamReport() {
+  const all = floorChecks().sort((a, b) => a.f - b.f),
+    l = jams(),
+    name = (f) =>
+      (f === 0 ? 'Street level' : f < 0 ? 'Basement ' + -f : 'Floor ' + f) +
+      (hubs.has(f) ? ', sky lobby' : '');
+  if (!all.length)
+    return lifts().length
+      ? '<h3>Bottlenecks by storey</h3><p>Come back after a full weekday to see where people queue.</p>'
+      : '';
+  const lo = all[0].f,
+    hi = all.at(-1).f,
+    by = new Map(all.map((c) => [c.f, c.wait])),
+    fs = Array.from({ length: hi - lo + 1 }, (_, i) => lo + i),
+    row = (c) => {
+      const why = jamCause(c);
+      return `<li><b>${name(c.f)}</b><span class="verdict cars">${c.wait} min wait</span><small>Worst ${c.when}${c.way ? ', ' + c.way : ''}${c.queue > 1 ? `, with up to ${c.queue} people queuing` : ''}.${c.gone ? ` ${c.gone} gave up in that hour.` : ''} ${why.say}</small><div class="row"><button data-jam="${c.f}">Show me</button><button data-jamlifts="${c.f}">${why.lifts.length > 1 ? 'Show its lifts' : 'Show its lift'}</button></div></li>`;
+    };
+  return `<h3>Bottlenecks by storey</h3><p>${l.length ? `People wait ${SLOW} minutes or more on ${l.length} of ${all.length} storeys at their worst hour. The ones that waste the most time come first.` : 'No storey is bottlenecked.'}</p>${
+    fs.length > 2
+      ? bars(
+          'r4',
+          'Lift wait at the worst hour, by storey',
+          fs.map((f) => by.get(f) ?? null),
+          (i) => name(fs[i]),
+          (v) => (v === null ? 'few trips' : v + ' min'),
+          (i) => (fs[i] % (fs.length > 40 ? 20 : fs.length > 16 ? 5 : 2) ? '' : flo(fs[i])),
+        )
+      : ''
+  }${l.length ? `<ul class="miles">${l.slice(0, 5).map(row).join('')}</ul>` : ''}${l.length > 5 ? `<details><summary>${l.length - 5} more</summary><ul class="miles">${l.slice(5).map(row).join('')}</ul></details>` : ''}`;
+}
 function moneyReport() {
   const T = densityByType(),
     all = densityByFloor(),
@@ -908,6 +940,7 @@ function reportBody() {
      : '<h3>Average lift wait by hour</h3><p>Come back after a full day to see when your lifts struggle.</p>'
  }
  ${liftReport()}
+ ${jamReport()}
  ${moneyReport()}
  ${tradeReport()}
  ${stairsReport()}
@@ -1004,7 +1037,12 @@ $('dlg').addEventListener('click', async (e) => {
     save();
     return ui();
   }
-  const { lift, add, biz, gripe, floor } = b.dataset;
+  const { lift, add, biz, gripe, floor, jam, jamlifts } = b.dataset;
+  if (jam) {
+    const x = liftsAt(+jam).map((r) => r.x);
+    return goTo(x.length ? [{ f: +jam, x: Math.min(...x), w: Math.max(...x) - Math.min(...x) + 3 }] : []);
+  }
+  if (jamlifts) return goTo(jamCause({ f: +jamlifts }).lifts, 'Stops here', +jamlifts);
   if (k === 'density') return (shut(), showMoney(true));
   if (floor) {
     const [f, x, w] = floor.split(',').map(Number);

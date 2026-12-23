@@ -334,6 +334,7 @@ function blank() {
     cash: 420000,
     lvl: 1,
     rep: 75,
+    floors: {},
     star: 1,
     led: {},
     last: {},
@@ -710,6 +711,7 @@ function stepAgent(a, dt) {
     if (a.w0 > 150) {
       if (!a.staff) logWait(a.w0);
       logRide(p.r, a.w0);
+      logFloor(a, p.to > p.from, true);
       const q = p.r.q[a.f],
         l = p.to > p.from ? q.u : q.d;
       l.splice(l.indexOf(a), 1);
@@ -823,6 +825,7 @@ function stepCar(r, c, dt) {
       r.waits = r.waits * 0.96 + a.w0 * 0.04;
       if (!a.staff) logWait(a.w0);
       logRide(r, a.w0);
+      logFloor(a, c.dir > 0);
       n++;
     }
   }
@@ -1756,6 +1759,7 @@ function dump() {
       cash: Math.round(S.cash),
       lv: S.lvl,
       rp: Math.round(S.rep * 10) / 10,
+      fl: Object.entries(S.floors).flatMap(([f, o]) => (o.past.length ? [[+f, o.past]] : [])),
       star: S.star,
       last: S.last,
       led: S.led,
@@ -1838,6 +1842,7 @@ function load(o) {
   S.star = Math.round(num(o.S.star, 1, 5, 1));
   S.lvl = Math.round(num(o.S.lv, 0, 2, 1));
   S.rep = num(o.S.rp, 0, 100, 75);
+  S.floors = {};
   S.last = ledg(o.S.last);
   S.led = ledg(o.S.led);
   S.hist = (o.S.hist || []).filter(Number.isFinite).slice(-30);
@@ -1846,6 +1851,13 @@ function load(o) {
     .slice(0, 12)
     .filter((m) => m && Object.hasOwn(MODS, m.k))
     .map((m) => ({ k: m.k, m: num(m.m, 0.3, 3, 1), until: num(m.until, 0, 1e8, 0) }));
+  for (const v of arr(o.S.fl).slice(0, HI - LO + 1))
+    S.floors[Math.round(num(arr(v)[0], LO, HI, 0))] = {
+      log: null,
+      past: arr(arr(v)[1])
+        .slice(-5)
+        .map((d) => [23, 1e4, 1e6, 1e6, 100, 1e6, 1].map((top, i) => Math.round(num(arr(d)[i], 0, top, 0)))),
+    };
   S.done = MILES.map((m) => m.id).filter((i) => arr(o.S.done).includes(i));
   S.days = arr(o.S.days)
     .slice(-14)

@@ -125,6 +125,14 @@ with sync_playwright() as p:
     pg.click('[data-k=report]');pg.wait_for_timeout(150);pg.evaluate("[...document.querySelectorAll('#dlg h3')].find(h=>h.textContent==='Revenue density').scrollIntoView()");pg.screenshot(path=str(SH/'dens.png'));pg.click('[data-floor]');pg.wait_for_timeout(700);a=E("[$('dlg').hidden,!!ping]")
     pg.click('[data-k=report]');pg.click('[data-k=density]');pg.wait_for_timeout(300);pg.screenshot(path=str(SH/'dens2.png'));b2=E("[over,$('key').hidden,shadeBy>0]");pg.click('[data-off]')
     ok('and colors the tower',a[0] and b2==['money',False,True] and E("[over,$('key').hidden]")==['none',True],[a,b2])
+    # bottlenecked storeys
+    r=E("""()=>{sampleTower();speed=0;S.star=2;S.cash=1e6;S.nextAsk=S.nextVip=S.wasteFrom=1e6;S.T=1440*8+600;const l=list('lift')[0],o=[];l.past=[[8,40,30,45,2,0,100]];
+      S.floors={0:{log:null,past:[[8,30,60,40,100,2,0]]},2:{log:null,past:[[17,45,20,12,0,0,0],[17,9,20,2,0,0,0]]},1:{log:null,past:[[12,3,20,1,50,0,0]]}};
+      o.push(jams().map(c=>c.f).join(),floorCheck(2).way,/more cars: 2 in all/.test(jamCause(jams()[0]).say),jamCause(jams()[0]).lifts[0]===l);l.past=[[8,2,30,1,2,0,50]];o.push(/Only one lift/.test(jamCause(jams()[0]).say));l.past=[[8,40,30,45,2,0,100]];
+      load(JSON.parse(JSON.stringify(dump())));o.push(jams().length);const a={w0:20,f:2};for(let i=0;i<6;i++)logFloor(a,false,i<1);logFloor({w0:99,f:2,staff:1},true);o.push(floorDay(2,0).join());menu('report');return o}""")
+    ok('storeys are ranked by time lost, with a cause',r==['0,2','mostly going down',True,True,True,2,'10,20,6,0,0,1,0'],r)
+    pg.click('[data-jam="2"]');pg.wait_for_timeout(1200);a=E("[$('dlg').hidden,Math.abs(cam.y+2.5*FH)<2]");pg.click('[data-k=report]');pg.click('[data-jamlifts="2"]');pg.wait_for_timeout(1200);b2=E("[sel===list('lift')[0].id,Math.abs(cam.y+2.5*FH)<2]")
+    E("()=>{buyCars(list('lift')[0],1)}");ok('and lead there, until the lifts change',a==[True,True] and b2==[True,True] and E('jams().length')==0,[a,b2])
     # lift checks and going to the trouble
     r=E("""()=>{sampleTower();speed=0;S.star=2;S.cash=1e6;S.nextAsk=S.nextVip=S.wasteFrom=1e6;S.T=1440*8+600;const l=list('lift')[0],o=[];
       setCars(l,2);const d=(h,w,n,q,b)=>[h,w,n,q,2,0,b];l.log=null;const k=()=>liftCheck(l).k;

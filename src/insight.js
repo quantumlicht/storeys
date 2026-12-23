@@ -6,6 +6,34 @@ const SLOW = 15, // minutes in the worst hour before a lift counts as struggling
   slowAt = (r) => SLOW * (r.t === 'service' ? 2 : 1);
 const lifts = () => [...items.values()].filter((r) => r.cars);
 const liftLog = (r) => (r.log ||= Array.from({ length: 24 }, () => [0, 0, 0, r.lo, 0, 0]));
+/* the same by storey, passengers only. S.floors[f] = { log: 24 hours of [minutes, boardings, going up, gave up, longest
+   queue], past: up to five days of [hour, average wait, boardings, queue, % going up, gave up, weekend] } */
+const floorLog = (f) => {
+  const o = (S.floors[f] ||= { log: null, past: [] });
+  return (o.log ||= Array.from({ length: 24 }, () => [0, 0, 0, 0, 0]));
+};
+function logFloor(a, up, gaveUp) {
+  if (a.staff) return;
+  const h = floorLog(a.f)[Math.floor(hour())];
+  h[0] += a.w0;
+  h[1]++;
+  if (up) h[2]++;
+  if (gaveUp) h[3]++;
+}
+function floorDay(f, weekend) {
+  const l = S.floors[f].log;
+  let at = -1,
+    worst = -1;
+  l?.forEach(([m, n], h) => {
+    if (n >= 5 && m / n > worst) {
+      worst = m / n;
+      at = h;
+    }
+  });
+  if (at < 0) return null;
+  const [, n, up, gone, q] = l[at];
+  return [at, Math.round(worst), n, q, Math.round((up / n) * 100), gone, weekend];
+}
 function logRide(r, wait) {
   const h = liftLog(r)[Math.floor(hour())];
   h[0] += wait;
@@ -13,12 +41,14 @@ function logRide(r, wait) {
 }
 /* every ten minutes: how long the queues are, and how many cars have work */
 function watchLifts() {
-  const i = Math.floor(hour());
+  const i = Math.floor(hour()),
+    at = {};
   for (const r of lifts()) {
     const h = liftLog(r)[i],
       run = running(r);
     for (const f in r.q) {
       const n = r.q[f].u.length + r.q[f].d.length;
+      if (r.t !== 'service') at[f] = (at[f] || 0) + n;
       if (n > h[2]) {
         h[2] = n;
         h[3] = +f;
@@ -27,6 +57,11 @@ function watchLifts() {
     h[4] += Math.min(run, r.cars.filter((c) => c.load.length || c.tg !== null).length);
     h[5] += run;
   }
+  for (const f in at)
+    if (at[f]) {
+      const h = floorLog(f)[i];
+      h[4] = Math.max(h[4], at[f]);
+    }
 }
 function digest(r, weekend) {
   if (!r.log) return null;
@@ -52,11 +87,19 @@ function closeLifts(weekend) {
     if (d) r.past = [...(r.past || []), d].slice(-5);
     r.log = null;
   }
+  for (const f in S.floors) {
+    const o = S.floors[f],
+      d = floorDay(f, weekend);
+    if (d) o.past = [...o.past, d].slice(-5);
+    o.log = null;
+    if (!o.past.length) delete S.floors[f];
+  }
 }
 /* old figures say nothing about a lift that has just changed */
 const forget = (r) => {
   r.past = [];
   r.log = null;
+  for (const f in S.floors) if (r.t !== 'service' && stops(r, +f)) delete S.floors[f];
 };
 const forgetNear = (lo, hi) => {
   for (const r of lifts()) if (r.lo <= hi && r.hi >= lo) forget(r);
@@ -90,8 +133,17 @@ function liftCheck(r) {
         tip: 'It has all 8 cars and is still slow. Build another lift nearby, or switch some of its stops off.',
       };
     /* what one car carried in that hour tells how many more would clear the queue */
-    const add = clamp(Math.ceil((queue * n) / Math.max(boards, n)), 1, 8 - n);
-    return { ...o, k: 'cars', add, name: 'Not enough cars', tip: `Add ${add} ${add > 1 ? 'cars' : 'car'}.` };
+    const need = Math.max(1, Math.ceil((queue * n) / Math.max(boards, n))),
+      add = Math.min(need, 8 - n),
+      short = need > add; // a full shaft will not be enough
+    return {
+      ...o,
+      k: 'cars',
+      add,
+      short,
+      name: 'Not enough cars',
+      tip: `Add ${add} ${add > 1 ? 'cars' : 'car'}${short ? ', and plan another shaft: even 8 will not clear this queue' : ''}.`,
+    };
   }
   const past = (r.past || []).filter((d) => !d[5]);
   if (!w || !past.length)
@@ -219,4 +271,56 @@ function shadeStep() {
   const raw = l[Math.floor((l.length - 1) * 0.9)] / 4,
     p = 10 ** Math.floor(Math.log10(Math.max(raw, 1)));
   return Math.max(10, Math.ceil(raw / p - 0.001) * p);
+}
+
+/* ---------- bottlenecked storeys: where people queue, when, which way, and why ---------- */
+const liftsAt = (f) => lifts().filter((r) => r.t !== 'service' && stops(r, f));
+function floorCheck(f) {
+  const o = S.floors[f];
+  if (!o) return null;
+  const now = floorDay(f, wkend() ? 1 : 0),
+    w = [...o.past, ...(now ? [now] : [])].sort((a, b) => b[1] - a[1])[0];
+  if (!w) return null;
+  const [h, wait, boards, queue, up, gone, we] = w;
+  return {
+    f: +f,
+    wait,
+    boards,
+    queue,
+    gone,
+    when: `around ${h}:00${we ? ' at weekends' : ''}`,
+    way: f <= 0 ? '' : up > 70 ? 'mostly going up' : up < 30 ? 'mostly going down' : 'going both ways',
+    lost: wait * Math.max(boards, queue), // everyone's minutes, which is how storeys are ranked
+  };
+}
+const floorChecks = () =>
+  Object.keys(S.floors)
+    .map((f) => floorCheck(f))
+    .filter(Boolean);
+const jams = () =>
+  floorChecks()
+    .filter((c) => c.wait >= SLOW && liftsAt(c.f).length)
+    .sort((a, b) => b.lost - a.lost);
+/* the lifts to blame come first; k decides which advice is given */
+function jamCause(c) {
+  const l = liftsAt(c.f).map((r) => ({ r, ...liftCheck(r) })),
+    n = l.length,
+    of = (k) => l.filter((v) => v.k === k),
+    some = (v) =>
+      n === 1
+        ? 'The only lift that stops here'
+        : `${v.length === n ? (n === 2 ? 'Both' : `All ${n}`) : `${v.length} of the ${n}`} lifts that stop here`,
+    [cars, duty, full] = ['cars', 'duty', 'shaft'].map(of),
+    order = [...cars, ...duty, ...full, ...l.filter((v) => !TROUBLE.includes(v.k))].map((v) => v.r);
+  const add = cars.reduce((a, v) => a + v.add, 0);
+  const say = cars.length
+    ? `${some(cars)} ${cars.length > 1 ? 'need' : 'needs'} more cars: ${add} in all.${cars.some((v) => v.short) ? ' That will not be enough on its own, so plan another shaft too.' : ''}`
+    : duty.length
+      ? `${some(duty)} ${duty.length > 1 ? 'have' : 'has'} cars parked at that hour. Change the timetable.`
+      : full.length
+        ? `${some(full)} ${full.length > 1 ? 'have' : 'has'} all 8 cars and ${full.length > 1 ? 'are' : 'is'} still slow. Add another shaft${hubs.has(c.f) ? ' starting here' : ''}.`
+        : n === 1
+          ? 'Only one lift stops here. Let another one stop, or add stairs to the next floor.'
+          : 'Its lifts cope on other floors, so cars probably arrive full. Set idle cars to spread out, or skip some stops.';
+  return { say: (hubs.has(c.f) ? 'People change lifts here. ' : '') + say, lifts: order };
 }
