@@ -12,6 +12,7 @@ function sit(r, v, ok) {
   v.earn = (v.earn || 0) + fee;
   S.served++;
   book('Shops, food and leisure', fee);
+  earn(v, fee);
   at(S.T + rnd(28, 60), () => {
     v.in = Math.max(0, v.in - 1);
     /* the next in line takes the seat */

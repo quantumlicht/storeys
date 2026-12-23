@@ -394,6 +394,7 @@ function vipHour(h) {
         r.n = 1;
         S.nights++;
         book('Hotel nights', feeOf(r));
+        earn(r, feeOf(r));
       }
       r.in = 1;
     },

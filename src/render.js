@@ -1369,6 +1369,24 @@ function draw() {
     }
     g.restore();
   }
+  /* income view: darker means more money from each floor cell */
+  if (over === 'money') {
+    const by = shadeBy || 1;
+    for (const r of items.values()) {
+      if (isWay(r.t)) continue;
+      const X = r.x * CW,
+        w = r.w * CW;
+      if (wy(FY(r.f)) > vh || wy(FY(r.f) + FH) < 0 || wx(X) > vw || wx(X + w) < 0) continue;
+      const v = dense(r),
+        i = v === null ? -1 : Math.min(4, Math.floor(v / by));
+      box(g, X + 0.5, FY(r.f), w - 1, 33, i < 0 ? '#5a656bd8' : SHADES[i]);
+      if (cam.z < 0.8 || i < 0) continue;
+      g.font = '600 8px Lexend,sans-serif';
+      g.textAlign = 'center';
+      g.fillStyle = i < 3 ? '#0c2233' : '#fff';
+      g.fillText(money(v), X + w / 2, FY(r.f) + 20);
+    }
+  }
   popup = popup.filter((p) => {
     p.t += 0.016;
     const X = (p.r.x + p.r.w / 2) * CW,

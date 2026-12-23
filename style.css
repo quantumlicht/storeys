@@ -1011,3 +1011,22 @@ details summary {
     display: none;
   }
 }
+
+#key div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  font-size: 14px;
+}
+#key [data-off] {
+  grid-column: 1/-1;
+  justify-content: center;
+  background: var(--pine2);
+}
+@media (max-width: 699px) {
+  /* on a phone the income view opens from the report */
+  #tools [data-k='money'] {
+    display: none;
+  }
+}

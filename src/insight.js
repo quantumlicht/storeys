@@ -137,3 +137,86 @@ function liftHint(l) {
     { cars: 'Not enough cars', duty: 'Cars parked', shaft: 'Needs another shaft' }[r.k],
   ];
 }
+
+/* ---------- revenue density: what a room takes in a day for each floor cell it fills ----------
+   r.got adds up today; r.inc keeps up to seven full days, so weekends count in proportion */
+const earns = (r) => !!(D[r.t].rent || D[r.t].fee),
+  earn = (r, v) => {
+    r.got = (r.got || 0) + v;
+  };
+function closeIncome() {
+  for (const r of items.values()) {
+    if (!earns(r)) continue;
+    if (r.born !== dayN() - 1) r.inc = [...(r.inc || []), Math.round(r.got || 0)].slice(-7); // skip the day it was built
+    r.got = 0;
+  }
+}
+const mean7 = (r) => r.inc.reduce((a, v) => a + v, 0) / r.inc.length,
+  dense = (r) => (r.inc?.length ? mean7(r) / r.w : null);
+/* income less taxes, upkeep and cleaning; lifts and shared floors are not charged to anyone */
+const netOf = (r) => mean7(r) * (D[r.t].rent ? 1 - TAX[S.star] : 1) - (D[r.t].up || 0) - rules().run * r.w;
+function densityByType() {
+  const m = new Map();
+  for (const r of items.values()) if (earns(r) && r.inc?.length) m.set(r.t, [...(m.get(r.t) || []), r]);
+  return [...m]
+    .map(([t, l]) => {
+      const cells = l.length * D[t].w,
+        net = l.reduce((a, r) => a + netOf(r), 0),
+        cost = l.reduce((a, r) => a + priceAt(t, r.f), 0);
+      return {
+        t,
+        l,
+        per: l.reduce((a, r) => a + mean7(r), 0) / cells,
+        net: net / cells,
+        back: net > 0 ? Math.ceil(cost / net) : 0,
+      };
+    })
+    .sort((a, b) => b.per - a.per);
+}
+/* every built floor from the bottom up, empty cells included, and what holds a weak one back */
+function densityByFloor() {
+  const by = new Map();
+  for (const r of items.values()) if (!isWay(r.t)) by.set(r.f, [...(by.get(r.f) || []), r]);
+  const out = [];
+  for (let f = LO; f <= HI; f++) {
+    const cells = [...built[row(f)]].flatMap((v, x) => (v ? [x] : [])),
+      l = by.get(f) || [];
+    if (!cells.length) continue;
+    const used = l.reduce((a, r) => a + r.w, 0),
+      empty = Math.round((1 - Math.min(1, used / cells.length)) * 100),
+      vacant = l.filter((r) => D[r.t].rent && !r.n).length,
+      idle = l.filter((r) => !earns(r)).length,
+      sad = l.filter((r) => r.n && D[r.t].rent && goodwill(r) < 0.9).length;
+    out.push({
+      f,
+      x: cells[0],
+      w: cells.at(-1) - cells[0] + 1,
+      per: l.reduce((a, r) => a + (r.inc?.length ? mean7(r) : 0), 0) / cells.length,
+      known: l.some((r) => r.inc?.length),
+      open: f < 1 || hubs.has(f), // lobbies and basements are not there to earn
+      why:
+        empty > 25
+          ? `${empty}% of it is empty floor.`
+          : vacant
+            ? `${vacant} ${vacant > 1 ? 'rooms are' : 'room is'} vacant.`
+            : sad
+              ? `${sad} unhappy ${sad > 1 ? 'tenants pay' : 'tenant pays'} less than full rent.`
+              : idle
+                ? `${idle} ${idle > 1 ? 'rooms are' : 'room is'} there for comfort or upkeep, not income.`
+                : '',
+    });
+  }
+  return out;
+}
+/* five shades of one color; the top one starts where the best tenth of rooms begins */
+const SHADES = ['#d3e6f5', '#97c4e6', '#5b9fd6', '#2a6cb0', '#133d70'];
+function shadeStep() {
+  const l = [...items.values()]
+    .map(dense)
+    .filter((v) => v > 0)
+    .sort((a, b) => a - b);
+  if (!l.length) return 0;
+  const raw = l[Math.floor((l.length - 1) * 0.9)] / 4,
+    p = 10 ** Math.floor(Math.log10(Math.max(raw, 1)));
+  return Math.max(10, Math.ceil(raw / p - 0.001) * p);
+}

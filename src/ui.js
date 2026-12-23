@@ -186,6 +186,7 @@ function tools() {
     ['undo', 'Undo'],
     ['mood', 'Mood', over === 'mood'],
     ['kind', 'Types', over === 'kind'],
+    ['money', 'Income', over === 'money'],
     ['clear', 'See-through', GFX.clear],
     ['out', '−'],
     ['in', '+'],
@@ -198,23 +199,44 @@ function tools() {
     )
     .join('');
 }
-let keyWas = '';
+let keyWas = '',
+  shadeBy = 0; // dollars per shade in the income view
+function moneyKey() {
+  if (!shadeBy)
+    return '<p>Income per floor cell appears after the first full day.</p><button data-off>Close</button>';
+  return `<p>Income per floor cell, a day</p>${SHADES.map(
+    (c, i) =>
+      `<div><i style="background:${c}"></i>${i < 4 ? `${money(i * shadeBy)} to ${money((i + 1) * shadeBy)}` : `Over ${money(4 * shadeBy)}`}</div>`,
+  ).join(
+    '',
+  )}<div><i style="background:#5a656b"></i>No income, or too new</div><button data-off>Close</button>`;
+}
+function showMoney(on = over !== 'money') {
+  over = on ? 'money' : 'none';
+  tools();
+  drawKey();
+  $('toast').classList.remove('on');
+}
 function drawKey() {
   const e = $('key'),
     n = {};
   if (over === 'kind') for (const r of items.values()) n[r.t] = (n[r.t] || 0) + 1;
   if (only1 && !n[only1]) only1 = '';
-  const h = SECTIONS.flatMap((s) => s[2])
-    .filter((t) => n[t])
-    .map(
-      (t) =>
-        `<button data-kind="${t}" aria-pressed="${only1 === t}"><i style="background:${TINT[t]}"></i><span>${D[t].n}</span><b>${n[t]}</b></button>`,
-    )
-    .join('');
+  if (over === 'money') shadeBy = shadeStep();
+  const h =
+    over === 'money'
+      ? moneyKey()
+      : SECTIONS.flatMap((s) => s[2])
+          .filter((t) => n[t])
+          .map(
+            (t) =>
+              `<button data-kind="${t}" aria-pressed="${only1 === t}"><i style="background:${TINT[t]}"></i><span>${D[t].n}</span><b>${n[t]}</b></button>`,
+          )
+          .join('');
   if (h === keyWas) return;
   const f = document.activeElement?.dataset?.kind;
   keyWas = h;
-  e.innerHTML = h && `<p>Pick one to see where they are.</p>${h}`;
+  e.innerHTML = h && (over === 'money' ? h : `<p>Pick one to see where they are.</p>${h}`);
   e.hidden = !h;
   if (f) e.querySelector(`[data-kind="${f}"]`)?.focus({ preventScroll: true });
 }
@@ -226,6 +248,7 @@ function showKinds() {
   $('toast').classList.remove('on'); // it would sit on top of the key
 }
 $('key').onclick = (e) => {
+  if (e.target.closest('[data-off]')) return showMoney(false);
   const t = e.target.closest('button')?.dataset.kind;
   if (!t) return;
   only1 = only1 === t ? '' : t;
@@ -245,6 +268,7 @@ $('tools').onclick = (e) => {
       );
   }
   if (k === 'kind') showKinds();
+  if (k === 'money') showMoney();
   if (k === 'clear') seeThrough();
   if (k === 'in') zoom(1.25);
   if (k === 'out') zoom(0.8);
@@ -523,6 +547,7 @@ function inspect() {
         ...(r.n && goodwill(r) < 1 ? [['They pay, being unhappy', money(rentOf(r) * goodwill(r))]] : []),
       );
     if (d.fee) rows.push([d.stay ? 'Per night' : 'Per customer', money(feeOf(r))]);
+    if (r.inc?.length) rows.push(['Income per cell', money(dense(r)) + ' a day']);
     if (d.up) rows.push(['Upkeep per day', money(d.up)]);
     if (r.t === 'waste')
       rows.push(
@@ -634,7 +659,7 @@ function menu(mode) {
     return;
   }
   e.innerHTML = `<header><h2>${mode === 'win' ? 'Five stars' : 'Menu'}</h2><button class="x" data-k="close" aria-label="Close">✕</button></header>${mode === 'win' ? `<p>${pop().toLocaleString('en-US')} people live, work and sleep in your tower. It took ${dayN() + 1} days. Keep building if you like.</p>` : ''}
- <h3>How it works</h3><p>Pick something to build, then click or drag. Drag across several floors to fill them. With nothing selected, drag to look around and click any room, lift or person for details.</p><p>Waiting for lifts is what upsets people most. Keep homes and hotel rooms three cells away from cafés, shops and restaurants. City taxes take a bigger share of rent as your rating rises, and building costs climb with height. ${rules().mood ? `Tenants below ${HAPPY} happiness pay less than full rent, and a tower with low approval fills slowly. ` : ''}Below ${rules().leave} happiness, they leave after two days.</p><p><b>Happiness</b> is one room’s score out of 100. Lift waits, noise, high prices and missing lunch lower it; a winter garden raises it. <b>Approval</b> is the average across everyone in the tower.</p><p><b>Businesses</b> make money from a few customers a day, so watch the busiest hour. Click one for its verdict. Overcrowded ones turn people away: tenants go hungry and you lose sales. From two stars, residents also want somewhere to go, such as a shop or cinema.</p><p><b>Lift timetables:</b> click a lift to choose how many cars run, where idle ones wait at each time of day, and which floors it serves. Couriers and cleaners push trolleys that fill passenger lifts unless you build a service lift. From three stars, porters use it at night to empty the bins.</p><p>The <b>Report</b> shows your profit and which lifts need more cars. <b>Show me</b> next to any message takes you to the spot. <b>Objectives</b> lists what each star needs and the milestones that pay a bonus. Every few days someone will ask you to make a decision; the game pauses while you choose.</p><p>Keys: space pauses, 1 to 4 set speed, arrows pan, + and − zoom, G opens objectives, D makes lifts see-through, Z colors rooms by type, M mutes, Ctrl+Z undoes, Esc or right click puts a tool down. On touch, use two fingers to pan and zoom while building.</p>
+ <h3>How it works</h3><p>Pick something to build, then click or drag. Drag across several floors to fill them. With nothing selected, drag to look around and click any room, lift or person for details.</p><p>Waiting for lifts is what upsets people most. Keep homes and hotel rooms three cells away from cafés, shops and restaurants. City taxes take a bigger share of rent as your rating rises, and building costs climb with height. ${rules().mood ? `Tenants below ${HAPPY} happiness pay less than full rent, and a tower with low approval fills slowly. ` : ''}Below ${rules().leave} happiness, they leave after two days.</p><p><b>Happiness</b> is one room’s score out of 100. Lift waits, noise, high prices and missing lunch lower it; a winter garden raises it. <b>Approval</b> is the average across everyone in the tower.</p><p><b>Businesses</b> make money from a few customers a day, so watch the busiest hour. Click one for its verdict. Overcrowded ones turn people away: tenants go hungry and you lose sales. From two stars, residents also want somewhere to go, such as a shop or cinema.</p><p><b>Lift timetables:</b> click a lift to choose how many cars run, where idle ones wait at each time of day, and which floors it serves. Couriers and cleaners push trolleys that fill passenger lifts unless you build a service lift. From three stars, porters use it at night to empty the bins.</p><p>The <b>Report</b> shows your profit, which lifts need more cars, and how much each floor cell earns. <b>Show me</b> next to any message takes you to the spot. <b>Objectives</b> lists what each star needs and the milestones that pay a bonus. Every few days someone will ask you to make a decision; the game pauses while you choose.</p><p>Keys: space pauses, 1 to 4 set speed, arrows pan, + and − zoom, G opens objectives, D makes lifts see-through, Z colors rooms by type, M mutes, Ctrl+Z undoes, Esc or right click puts a tool down. On touch, use two fingers to pan and zoom while building.</p>
  <h3>Difficulty</h3><p id="lvl-note">${lvlNote()}</p><div class="row">${LEVELS.map((l, i) => `<button data-lvl="${i}" aria-pressed="${S.lvl === i}">${l.n}</button>`).join('')}</div>
  <h3 style="margin-top:14px">Building keys</h3><p>Press a key again to put the tool down. Hold Shift to build over existing rooms: the old room’s 40% refund comes off the price.</p><dl class="keys">${Object.entries(
    KEYS,
@@ -792,6 +817,39 @@ function bars(id, title, vals, name, fmt, tick) {
   const say = (i) => `${name(i)}: ${fmt(vals[i])}`;
   return `<h3>${title}</h3><p class="read" id="${id}">${hi > 0 ? 'Highest, ' + say(top) : ''}</p><div class="bars" data-for="${id}">${vals.map((v, i) => `<div tabindex="0" role="img" aria-label="${v === null ? name(i) + ': no trips' : say(i)}"><i class="${v < 0 ? 'neg' : ''}" style="height:${(Math.abs(v || 0) / span) * 100}%;bottom:${((v < 0 ? v - lo : -lo) / span) * 100}%"></i></div>`).join('')}</div><div class="ticks">${vals.map((_, i) => `<span>${tick(i)}</span>`).join('')}</div>`;
 }
+function moneyReport() {
+  const T = densityByType(),
+    all = densityByFloor(),
+    F = all.filter((f) => f.known && !f.open);
+  if (!T.length)
+    return '<h3>Revenue density</h3><p>Come back after a full day to see how much each floor cell earns.</p>';
+  const cells = all.reduce((a, f) => a + [...built[row(f.f)]].filter(Boolean).length, 0),
+    total = T.reduce((a, t) => a + t.per * t.l.length * D[t.t].w, 0),
+    top = T[0].per || 1,
+    sorted = [...F].sort((a, b) => b.per - a.per),
+    ends =
+      F.length > 5
+        ? [
+            ['Best floors', sorted.slice(0, 3)],
+            ['Weakest floors', sorted.slice(-3).reverse()],
+          ]
+        : [['Floors, best first', sorted]];
+  return `<h3>Revenue density</h3><p>The whole tower takes <b>${money(total / cells)}</b> a day for each floor cell, over the last week. Wide rooms need to earn more to be worth their space.</p><ul class="miles">${T.map(
+    (t) =>
+      `<li><b>${D[t.t].n}${t.l.length > 1 ? `, ${t.l.length} of them` : ''}</b><span>${money(t.per)} a cell</span><small>${t.net < 0 ? `Loses ${money(-t.net)} a cell` : `Keeps ${money(t.net)} a cell`} after its taxes, upkeep and cleaning.${t.back ? ` Pays for itself in ${t.back} ${t.back > 1 ? 'days' : 'day'}.` : ''}</small><div class="prog"><i style="width:${clamp((t.per / top) * 100, 0, 100)}%"></i></div></li>`,
+  ).join('')}</ul>${
+    F.length > 5
+      ? bars(
+          'r3',
+          'Income per cell, floor by floor',
+          all.map((f) => f.per),
+          (i) => (all[i].f ? 'Floor ' + flo(all[i].f) : 'Street level'),
+          money,
+          (i) => (all[i].f % (all.length > 40 ? 20 : all.length > 16 ? 5 : 2) ? '' : flo(all[i].f)),
+        )
+      : ''
+  }${ends.map(([n, l]) => (l.length ? `<h3>${n}</h3><ul class="miles">${l.map((f) => `<li><b>Floor ${f.f}</b><span>${money(f.per)} a cell</span>${f.why && !n.startsWith('Best f') ? `<small>${f.why}</small>` : ''}<div class="row"><button data-floor="${f.f},${f.x},${f.w}">Show me</button></div></li>`).join('')}</ul>` : '')).join('')}<div class="row"><button data-k="density">Color the tower by income</button></div>`;
+}
 /* one line per kind of business: how many you have, how they do, and what to do about it */
 function tradeReport() {
   const l = byKind();
@@ -850,6 +908,7 @@ function reportBody() {
      : '<h3>Average lift wait by hour</h3><p>Come back after a full day to see when your lifts struggle.</p>'
  }
  ${liftReport()}
+ ${moneyReport()}
  ${tradeReport()}
  ${stairsReport()}
  ${L.length ? `<h3>Yesterday’s books</h3><dl>${L.map(([k, v]) => `<dt>${k}</dt><dd>${money(v)}</dd>`).join('')}</dl>` : ''}
@@ -945,7 +1004,12 @@ $('dlg').addEventListener('click', async (e) => {
     save();
     return ui();
   }
-  const { lift, add, biz, gripe } = b.dataset;
+  const { lift, add, biz, gripe, floor } = b.dataset;
+  if (k === 'density') return (shut(), showMoney(true));
+  if (floor) {
+    const [f, x, w] = floor.split(',').map(Number);
+    return goTo([{ f, x, w }]);
+  }
   if (lift) return goTo([items.get(+lift)].filter(Boolean));
   if (biz)
     return goTo(

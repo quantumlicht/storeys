@@ -117,6 +117,14 @@ with sync_playwright() as p:
       o.push(list('cafe').length,S.cash-cash,skyTiles(0)>0&&O(0,x)===0&&B(0,x)===2);doUndo();o.push(list('cafe').length,S.cash-cash);
       for(let f=1;f<=6;f++)for(let i=20;i<40;i++)built[row(f)][i]||=1;const s=mk('shop',6,24);const b=S.cash,q=p('sky',6,20,33);commit(q);o.push(list('shop').length,b-S.cash,skyTiles(6),!!q.find(k=>k.e));commit(p('sky',6,20,33));o.push(b-S.cash);swap=false;return o}""")
     ok('a lobby can replace shops',r==[True,1,-18000,0,18000,True,1,0,0,14*2500-36000,14,False,14*2500-36000],r)
+    # revenue density adds up to the books, saves, and shows on the tower
+    r=E("""()=>{sampleTower();speed=0;S.star=3;S.lvl=1;S.nextAsk=S.nextVip=S.wasteFrom=1e6;for(let x=28;x<46;x++)built[row(3)][x]||=1;mk('hotel',3,28);mk('shop',3,40);dirty=true;for(const r of items.values())r.born=-1;let n=0;const d=()=>{const t=dayN();while(dayN()===t&&n++<9000)step(.6);$('ask').hidden=true;cards=[];S.ask=null};d();d();
+      const s=[...items.values()].reduce((a,r)=>a+(r.inc?.at(-1)||0),0),b=(S.last.Rent||0)+(S.last['Hotel nights']||0)+(S.last['Shops, food and leisure']||0),T=densityByType(),F=densityByFloor(),o=list('office')[0];
+      const o2=[Math.abs(s-b)<items.size,s>20000,T.length>2&&T.every((t,i)=>!i||t.per<=T[i-1].per),Math.abs(dense(o)-o.inc.reduce((a,v)=>a+v)/o.inc.length/6)<.01,F.some(f=>/empty/.test(f.why))];const was=JSON.stringify([...items.values()].map(r=>r.inc));load(JSON.parse(JSON.stringify(dump())));o2.push(JSON.stringify([...items.values()].map(r=>r.inc))===was.replaceAll('undefined','null'));return o2}""")
+    ok('revenue density matches the books',r==[True]*6,r)
+    pg.click('[data-k=report]');pg.wait_for_timeout(150);pg.evaluate("[...document.querySelectorAll('#dlg h3')].find(h=>h.textContent==='Revenue density').scrollIntoView()");pg.screenshot(path=str(SH/'dens.png'));pg.click('[data-floor]');pg.wait_for_timeout(700);a=E("[$('dlg').hidden,!!ping]")
+    pg.click('[data-k=report]');pg.click('[data-k=density]');pg.wait_for_timeout(300);pg.screenshot(path=str(SH/'dens2.png'));b2=E("[over,$('key').hidden,shadeBy>0]");pg.click('[data-off]')
+    ok('and colors the tower',a[0] and b2==['money',False,True] and E("[over,$('key').hidden]")==['none',True],[a,b2])
     # lift checks and going to the trouble
     r=E("""()=>{sampleTower();speed=0;S.star=2;S.cash=1e6;S.nextAsk=S.nextVip=S.wasteFrom=1e6;S.T=1440*8+600;const l=list('lift')[0],o=[];
       setCars(l,2);const d=(h,w,n,q,b)=>[h,w,n,q,2,0,b];l.log=null;const k=()=>liftCheck(l).k;

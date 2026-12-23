@@ -942,6 +942,7 @@ function sched(r, z) {
       }
       S.nights++;
       book('Hotel nights', feeOf(r));
+      earn(r, feeOf(r));
     });
   }
   /* deliveries: goods for shops and kitchens early, parcels for offices mid-morning */
@@ -1042,6 +1043,7 @@ function midnight() {
     else up += d.up || 0;
     if (d.rent && r.n) {
       rent += rentOf(r) * goodwill(r);
+      earn(r, rentOf(r) * goodwill(r));
       if (daily(r) < rules().leave) {
         if (++r.bad > 1) {
           r.n = 0;
@@ -1053,6 +1055,7 @@ function midnight() {
     }
   }
   for (const r of items.values()) r.felt = null;
+  closeIncome();
   book('Rent', rent);
   if (S.star === 1 && !pop() && S.cash < 100000) {
     book('One-offs', 100000); // nobody should be stuck on an empty lot with no money
@@ -1792,7 +1795,9 @@ function dump() {
       c: r.cars?.length,
       sc: r.sch,
       sk: r.skip,
-      lg: r.past?.length ? r.past : undefined,
+      lg: r.cars && r.past?.length ? r.past : undefined,
+      ic: r.inc?.length ? r.inc : undefined,
+      gt: r.got ? Math.round(r.got) : undefined,
       st: r.st,
       bz: D[r.t].vis
         ? [r.past || [], [r.today || 0, r.away || 0, Math.round(r.earn || 0), r.peak || 0]]
@@ -1905,6 +1910,12 @@ function load(o) {
       e.skip = arr(r.sk)
         .filter((f) => Number.isInteger(f) && f >= e.lo && f <= e.hi)
         .slice(0, Math.max(0, e.hi - e.lo - 1));
+    }
+    if (d.rent || d.fee) {
+      e.inc = arr(r.ic)
+        .slice(-7)
+        .map((v) => Math.round(num(v, 0, 1e7, 0)));
+      e.got = num(r.gt, 0, 1e7, 0);
     }
     if (d.shaft)
       e.past = arr(r.lg)
