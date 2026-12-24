@@ -14,12 +14,18 @@ Lifts and stairs sit on their own layer (`way`) in front of rooms (`occ`), so th
 
 An express lift stops at the street, basements, every 10th floor and any floor with a sky lobby (at least 8 open lobby tiles, floor 5 or higher).
 
+## Demand
+
+The city wants a limited number of workers, residents and hotel guests, counted in people. Demand grows with the star rating, and the markets feed each other: homes attract firms, firms attract residents, and offices and leisure attract guests. Booms and slumps show a week ahead. Too many rooms stand empty and pull rents down in that market. Prices and advertising campaigns shift demand.
+
+Scenarios have no market and leave out the newer rooms, because their medals were set without them. Towers saved before demand existed get a week to adjust.
+
 ## Star ratings
 
 | Stars | Population | Approval | Also needed |
 |---|---|---|---|
-| 2 | 120 | | |
-| 3 | 400 | 60% | All held for 24 hours |
+| 2 | 130 | 55% | 3 kinds of tenant room or business, held for 12 hours |
+| 3 | 500 | 60% | 6 kinds, held for 36 hours |
 | 4 | 1,000 | 65% | Metro station and a passed inspection, held for 48 hours |
 | 5 | 2,500 | 70% | Observatory and two delighted VIPs, held for 72 hours |
 
@@ -28,6 +34,7 @@ Towers can rise to floor 100 and go down to basement 15.
 ## Code
 
 - `src/sim.js`: room catalogue (`D`), state, routing, people, lifts, schedules, economy, building rules, saves
+- `src/market.js`: demand for offices, homes and hotel rooms, forecasts and advertising
 - `src/city.js`: decisions, timed effects, milestones, and the people you can click
 - `src/guests.js`: waste rounds, the inspector and VIP guests
 - `src/trade.js`: business queues, daily figures and complaints

@@ -149,8 +149,9 @@ const SCENES = [
     ],
   },
 ];
+const NEWER = ['studio', 'cowork', 'family', 'hq', 'gym']; // came after the scenarios, whose medals were set without them
 const scene = () => (S?.scene ? SCENES.find((s) => s.id === S.scene.id) : null),
-  banned = (t) => !!scene()?.ban?.includes(t),
+  banned = (t) => !!scene() && (NEWER.includes(t) || !!scene().ban?.includes(t)),
   sceneLeft = () => Math.max(0, scene().days - dayN());
 function loadScene(o) {
   const c = SCENES.find((s) => s.id === o?.id);

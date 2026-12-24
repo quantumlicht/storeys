@@ -3,7 +3,7 @@
    the tower's name; missing one costs a fee and the name. And the goal beyond five stars.
    S.deal = { id, goal, from, start, end, n, bad }: start and end are day numbers, n is progress, bad spoils a day. */
 const LANDMARK = { pop: 5000, app: 75, has: 'obs', vips: 10, deals: 8, miles: 20, hold: 168 };
-const nextGoal = () => (S.star < 5 ? STAR[S.star + 1] : S.landmark ? null : LANDMARK);
+const nextGoal = () => (S.star < 5 ? starGoal(S.star + 1) : S.landmark ? null : LANDMARK);
 
 const people = (n) => n.toLocaleString('en-US'),
   letRooms = () => homes().filter((r) => D[r.t].rent),
@@ -19,7 +19,12 @@ const DEALS = [
     days: 7,
     k: 1.2,
     d: (g) => `A firm is moving staff to the city. Add ${people(g)} people to your tower.`,
-    offer: () => (pop() < 100 ? 0 : Math.max(48, Math.round((pop() * 0.15) / 8) * 8)),
+    offer: () => {
+      const g = Math.max(48, Math.round((pop() * 0.15) / 8) * 8),
+        c = census(),
+        open = !marketOn() || wanted('work') - c.work.let + wanted('home') - c.home.let > g;
+      return pop() < 100 || !open ? 0 : g;
+    },
     from: () => pop(),
     now: (o) => pop() - o.from,
   },
@@ -86,7 +91,7 @@ const DEALS = [
     streak: 3,
     k: 1.2,
     d: () => 'Have every office and apartment let at midnight, 3 nights in a row.',
-    offer: () => (letRooms().length > 19 ? 3 : 0),
+    offer: () => (letRooms().length > 19 && !(marketOn() && (unmet('work') < 0 || unmet('home') < 0)) ? 3 : 0),
     night: () => letRooms().length > 19 && letRooms().every((r) => r.n),
   },
   {

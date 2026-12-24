@@ -27,7 +27,7 @@ const ASKS = [
       'Let her play',
       'Visitors up 20% for three days. Residents lose 6 happiness.',
       () => 0,
-      () => (lasting('vis', 1.2, 3), cheer(-6, (r) => r.t === 'apt')),
+      () => (lasting('vis', 1.2, 3), cheer(-6, isHome)),
     ],
     b: ['Move her on', 'Nothing changes.'],
   },
@@ -75,14 +75,14 @@ const ASKS = [
     id: 'rent',
     n: 'Office tenants want a discount',
     d: 'Several firms say the rent is steep and are looking elsewhere.',
-    when: () => list('office').filter((r) => r.n).length > 7,
+    when: () => homes().filter((r) => r.n && isWork(r)).length > 7,
     a: [
       'Agree',
       'Office rent down 15% for five days. Office staff gain 12 happiness.',
       () => 0,
-      () => (lasting('rent', 0.85, 5), cheer(12, (r) => r.t === 'office')),
+      () => (lasting('rent', 0.85, 5), cheer(12, isWork)),
     ],
-    b: ['Refuse', 'Office staff lose 8 happiness.', () => 0, () => cheer(-8, (r) => r.t === 'office')],
+    b: ['Refuse', 'Office staff lose 8 happiness.', () => 0, () => cheer(-8, isWork)],
   },
   {
     id: 'mast',
@@ -352,9 +352,9 @@ function nextMile() {
 /* ---------- objectives: how to reach each star, and what is dragging approval down ---------- */
 const HOW = {
   2: () =>
-    'Lay a lobby, run a lift up from it, and fill the floors on both sides with offices: they are quickest, at 8 people each. Fifteen offices will do it. Add a café for lunch and a second lift car for the morning rush.',
+    'Lay a lobby, run a lift up from it, and start with offices: they fill quickest, at 8 people each. The city only wants about a dozen at first, so add apartments and studio flats too. Residents bring in more firms, and firms bring in more residents. Add a café for lunch and a second lift car for the morning rush.',
   3: () =>
-    `Keep adding offices and apartments. As the tower fills, give each lift 3 or 4 cars and add a second shaft before queues build up. Add a café when staff cannot find lunch.`,
+    'Watch Demand and build what the city is looking for. Slumps show a week ahead, so save up before one and have rooms ready for the next boom. Variety counts too: a gym, a shop, a restaurant, a hotel room or a co-working space. As the tower fills, give each lift 3 or 4 cars and add a second shaft before queues build up.',
   4: () =>
     `Place the metro station directly below your lobby. It is ${D.metro.w} cells wide and brings its own floor. Then extend a lift down to it. Below ground you also need a waste room, or floors start to smell. Then pass the inspection: short lift waits, quiet homes, clean floors and somewhere to eat.`,
   5: () =>
@@ -363,9 +363,11 @@ const HOW = {
     'This is about running a tower well for a long time. Take the contracts you can keep, please every VIP, and work through the milestones. At this size, waits decide everything: use Bottlenecks by storey in the Report, and add a second sky lobby around floor 30.',
 };
 function needs(n) {
-  const g = STAR[n] || LANDMARK,
+  const g = starGoal(n) || LANDMARK,
     l = [['People', pop(), g.pop, `${pop().toLocaleString('en-US')} of ${g.pop.toLocaleString('en-US')}`]];
   if (g.app) l.push(['Approval', appr(), g.app, `${appr()}%, needs ${g.app}%`]);
+  if (g.mix)
+    l.push(['Kinds of tenant and business', mixed(), g.mix, `${mixed()} of ${g.mix}`, String(g.mix)]);
   if (g.visit)
     l.push([
       'Inspection',
@@ -428,8 +430,9 @@ function gripes() {
     if (noise(r)) add('Noise', 'Keep homes and hotel rooms 3 cells from cafés, shops and restaurants.');
     if ((r.hungry || 0) > 3) add('Nowhere to eat', 'Add a café or restaurant.');
     if ((r.bored || 0) > 3)
-      add('Nothing to do', 'Residents want a shop, cinema or observatory within reach.');
+      add('Nothing to do', 'Residents want a shop, gym, cinema or observatory within reach.');
     if (r.smell) add('Rubbish', 'Add a waste room, or run service lift cars at night for the porters.');
+    if (lacks(r)) add('Missing comforts', 'Family flats expect a gym, and head offices a restaurant.');
     if (r.price === 2) add('High prices', 'Drop them to standard.');
   }
   return [...c].sort((a, b) => b[1][0].length - a[1][0].length);
@@ -477,9 +480,9 @@ function about(a) {
             : a.col === PORTER
               ? 'Porter'
               : 'Cleaner'
-          : r?.t === 'office'
+          : r && isWork(r)
             ? `Works on ${place(r.f)}`
-            : r?.t === 'apt'
+            : r && isHome(r)
               ? `Lives on ${place(r.f)}`
               : D[r?.t]?.stay
                 ? `Hotel guest, ${place(r.f)}`
@@ -532,6 +535,11 @@ function about(a) {
         cafe: 'I need a coffee.',
         rest: 'I could eat a horse.',
         shop: 'Just looking. Probably.',
+        gym: 'Leg day. Again.',
+        studio: 'Small, but it is mine.',
+        family: 'Who left the door open?',
+        cowork: 'I hope my usual desk is free.',
+        hq: 'Board meeting at ten.',
         cinema: 'I hope I get an aisle seat.',
         obs: 'They say you can see the river from up there.',
         office: 'Plenty on my desk today.',

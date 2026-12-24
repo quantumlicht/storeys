@@ -28,7 +28,8 @@ with sync_playwright() as p:
                 lambda:"for(const r of items.values())r.price=(Math.random()*3)|0",
                 lambda:"load(JSON.parse(JSON.stringify(dump())))",
                 lambda:"draw();ui();menu('report');menu('goals');shut()",
-                lambda:f"play({rnd.choice([50,400,2400])})"],weights=[2,5,16,6,4,5,4,4,1,1,3,1,1,1,12])[0]()
+                lambda:f"advertise('{rnd.choice(['work','home','stay'])}')",
+                lambda:f"play({rnd.choice([50,400,2400])})"],weights=[2,5,16,6,4,5,4,4,1,1,3,1,1,1,1,12])[0]()
             last[0]=f'seed {seed} action {i}: {js}';signal.alarm(30)
             try: pg.evaluate('()=>{'+js+'}')
             except Exception as e: errs.append(last[0]+' -> '+str(e).splitlines()[0])

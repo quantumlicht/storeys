@@ -1,5 +1,5 @@
 /* A scripted player that starts from an empty lot and aims for five stars. It pays for everything. */
-function runBuilder({ yes = true, days = 200 } = {}) {
+function runBuilder({ yes = true, days = 200, mix = true } = {}) {
   starter();
   speed = 0;
   const log = [],
@@ -7,7 +7,20 @@ function runBuilder({ yes = true, days = 200 } = {}) {
     alarms = {},
     day = () => (S.T / 1440).toFixed(1);
   const can = (c) => c <= S.cash - 15000;
+  /* an office or a home, whichever the city wants more; studios go where it is noisy. Waits when neither is wanted */
+  const LOUD = [0, 8, 11, 18, 25];
+  const wants = (f) => {
+    const k = ['work', 'home'].sort((a, b) => unmet(b) / wanted(b) - unmet(a) / wanted(a))[0];
+    return unmet(k) < 4 ? null : k === 'work' ? 'office' : LOUD.some((v) => Math.abs(v - f) < 2) ? 'studio' : 'apt';
+  };
   const room = (t, f, x) => {
+    if (t === 'let' && !(t = mix ? wants(f) : 'office')) return 'poor';
+    if (t === 'studio') {
+      /* two fill the space of one office, so there has to be money for both */
+      if (!can(priceAt(t, f) * 2 + 6 * SLAB)) return 'poor';
+      room('second', f, x + 3);
+    }
+    if (t === 'second') t = 'studio';
     const pl = plan(t, { x0: x + D[t].w / 2, x1: x + D[t].w / 2, cx0: x, cx1: x, f0: f, f1: f });
     if (!pl.length || pl[0].e) return pl[0]?.e || 'off the lot';
     if (!can(pl[0].c)) return 'poor';
@@ -40,7 +53,8 @@ function runBuilder({ yes = true, days = 200 } = {}) {
     add = (...a) => q.push(a);
   const fill = (t, f, a = 3, b = 90) => {
     if (f > 3) add('tiles', 'slab', f, 0, 89);
-    for (let x = a; x + D[t].w <= b; x += D[t].w) add('room', t, f, x);
+    const w = t === 'let' ? 6 : D[t].w;
+    for (let x = a; x + w <= b; x += w) add('room', t, f, x);
   };
   /* one: a small block */
   add('tiles', 'lobby', 0, 15, 45);
@@ -49,49 +63,55 @@ function runBuilder({ yes = true, days = 200 } = {}) {
   add('room', 'cafe', 0, 34);
   for (const f of [2, 3]) {
     add('raise', 0, f);
-    fill('office', f, 15, 45);
+    fill('let', f, 15, 45);
   }
   add('room', 'cafe', 0, 18);
   /* two: the whole lot, with more lifts */
   add('tiles', 'lobby', 0, 0, 89);
   for (const x of [8, 50, 71]) add('shaft', 'lift', x, 0, 3);
-  for (const f of [1, 2, 3]) fill('office', f);
-  for (const x of [0, 12, 40, 55, 62, 77, 83]) add('room', 'cafe', 0, x);
+  for (const f of [1, 2, 3]) fill('let', f);
+  for (const x of [0, 12, 40]) add('room', 'cafe', 0, x);
+  add('room', 'rest', 0, 53);
+  add('room', 'shop', 0, 64);
+  add('room', 'gym', 0, 77);
   add('raise', 0, 4);
   add('tiles', 'slab', 4, 0, 89);
   add('room', 'guard', 4, 42);
-  fill('office', 4);
+  fill('let', 4);
+  for (const f of [5, 6, 7]) {
+    add('raise', 0, f);
+    fill('let', f);
+  }
   add('need', 3);
   /* three: services below, a hotel floor, food, and offices up to 14 */
   add('room', 'metro', -1, 48);
   add('room', 'waste', -1, 40);
   add('room', 'waste', -1, 66);
   add('shaft', 'lift', 50, 0, -1);
-  add('shaft', 'service', 43, -1, 4);
-  add('raise', 0, 5);
-  add('raise', -1, 5);
-  add('tiles', 'slab', 5, 0, 89);
-  for (const x of [0, 6, 12, 18]) add('room', 'suite', 5, x);
-  add('room', 'laundry', 5, 24);
-  add('room', 'garden', 5, 29);
-  add('room', 'rest', 5, 46);
-  add('room', 'rest', 5, 55);
-  add('room', 'shop', 5, 64);
-  add('room', 'cinema', 5, 71);
-  add('tiles', 'slab', 5, 0, 89);
-  for (const x of [20, 62, 80]) add('shaft', 'lift', x, 0, 5);
-  for (let f = 6; f <= 10; f++) {
+  add('shaft', 'service', 43, -1, 7);
+  add('raise', 0, 8);
+  add('raise', -1, 8);
+  add('tiles', 'slab', 8, 0, 89);
+  for (const x of [0, 6, 12, 18]) add('room', 'suite', 8, x);
+  add('room', 'laundry', 8, 24);
+  add('room', 'garden', 8, 29);
+  add('room', 'rest', 8, 46);
+  add('room', 'rest', 8, 55);
+  add('room', 'shop', 8, 64);
+  add('room', 'cinema', 8, 71);
+  add('tiles', 'slab', 8, 0, 89);
+  for (const x of [20, 62, 80]) add('shaft', 'lift', x, 0, 8);
+  for (let f = 9; f <= 11; f++) {
     add('raise', 0, f);
     if (f === 10) {
       add('tiles', 'slab', f, 0, 89);
       add('room', 'guard', f, 42);
     }
-    fill(f === 8 ? 'cafe' : 'office', f);
+    fill(f === 11 ? 'cafe' : 'let', f);
   }
-  for (let f = 11; f <= 14; f++) {
-    if (f === 13) add('need', 4);
+  for (let f = 12; f <= 14; f++) {
     add('raise', 0, f);
-    fill('office', f);
+    fill('let', f);
   }
   /* porters need their own way up and down a tower this size */
   add('tiles', 'slab', -1, 0, 89);
@@ -101,17 +121,18 @@ function runBuilder({ yes = true, days = 200 } = {}) {
   add('tiles', 'sky', 15, 0, 89);
   for (const x of [26, 56, 86]) add('shaft', 'express', x, 0, 15);
   for (const x of [5, 14, 32, 38, 68, 74]) add('shaft', 'lift', x, 15, 16);
-  for (let f = 16; f <= 29; f++) {
+  for (let f = 16; f <= 36; f++) {
     add('raise', 15, f);
-    if (f === 22) {
+    if (f === 22 || f === 30) {
       add('tiles', 'slab', f, 0, 89);
       add('room', 'guard', f, 42);
     }
-    fill(f === 18 || f === 25 ? 'cafe' : 'office', f);
+    if (f === 17) add('need', 4);
+    fill(f === 18 || f === 25 ? 'cafe' : 'let', f);
   }
-  add('tiles', 'slab', 30, 28, 48);
-  add('raise', 15, 30);
-  add('room', 'obs', 30, 29);
+  add('tiles', 'slab', 37, 28, 48);
+  add('raise', 15, 37);
+  add('room', 'obs', 37, 29);
   const spare = [28, 20, 12, 4, 75].map((x) => [-1, x]).concat([28, 20, 12, 4, 60, 68, 76].map((x) => [-2, x]));
   let i = 0,
     seenA = null,
@@ -167,6 +188,9 @@ function runBuilder({ yes = true, days = 200 } = {}) {
         .sort((a, b) => b.waits - a.waits)[0];
       if (slow) for (const x of [47, 53, 23, 65, 77, 11, 17, 59, 83, 0]) if (!shaft('lift', x, slow.lo, slow.hi)) break;
     }
+    /* nothing left to let to: a campaign, when there is money for one */
+    if (mix && k % 2400 === 1400 && q[i]?.[1] === 'let' && !wants(q[i][2]))
+      for (const m of ['work', 'home']) if (S.cash > adCost(m) * 4) advertise(m);
     /* every evening: another car for lifts that keep people waiting */
     if (k % 2400 === 1500)
       for (const l of [...items.values()].filter((r) => r.cars).sort((a, b) => b.waits - a.waits))

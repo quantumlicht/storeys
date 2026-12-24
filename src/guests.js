@@ -17,6 +17,11 @@ const JUNK = {
     pent: 40,
     office: 18,
     apt: 25,
+    studio: 13,
+    family: 32,
+    cowork: 24,
+    hq: 36,
+    gym: 30,
   }, // per day
   FULL = 100, // a room this full smells
   WORTH = 30, // porters leave less than this for another night

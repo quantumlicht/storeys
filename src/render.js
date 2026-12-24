@@ -13,6 +13,11 @@ const spr = new Map();
 const TINT = {
     office: '#2f6fc9',
     apt: '#1f8f5f',
+    studio: '#7cc59b',
+    family: '#0f5c43',
+    cowork: '#79b4ea',
+    hq: '#143f82',
+    gym: '#ff7a59',
     hotel: '#9b63dd',
     suite: '#6a35b0',
     pent: '#c23fb8',
@@ -31,8 +36,16 @@ const TINT = {
     service: '#46552c',
     express: '#1b2a4a',
   },
-  PALE = new Set(['cafe', 'shop', 'garden', 'obs', 'laundry', 'metro', 'stairs']),
-  TAG = { apt: 'Apartment', hotel: 'Hotel', lift: 'Lift', service: 'Service', express: 'Express' };
+  PALE = new Set(['cafe', 'shop', 'garden', 'obs', 'laundry', 'metro', 'stairs', 'studio', 'cowork', 'gym']),
+  TAG = {
+    apt: 'Apartment',
+    studio: 'Studio',
+    cowork: 'Co-working',
+    hotel: 'Hotel',
+    lift: 'Lift',
+    service: 'Service',
+    express: 'Express',
+  };
 let only1 = ''; // the one kind being picked out
 const box = (c, x, y, w, h, f, r = 0) => {
     c.fillStyle = f;
@@ -333,6 +346,134 @@ function room(c, t, v, w) {
     box(c, 51, 9, 10, 6, '#ffe9c9');
     lampD(c, 16);
     plantD(c, 38, 33, 0.8);
+  } else if (t === 'studio') {
+    const p = [
+      ['#f3e3c3', '#dcc79d', '#e4572e'],
+      ['#cfe3ea', '#aecbd6', '#7a4fa3'],
+      ['#e6d5ea', '#ccb4d3', '#3c9d6b'],
+      ['#d9e6c8', '#bdd0a5', '#2e86ab'],
+    ][v % 4];
+    wall(p[0], p[1]);
+    glass(20, 5, 12, 11);
+    /* a loft bed with a desk below */
+    box(c, 3, 13, 15, 4, '#fff', 1.2);
+    box(c, 7, 12, 11, 4.4, p[2], 1.2);
+    box(c, 2, 17, 17, 1.6, '#7a4b32');
+    box(c, 2, 17, 1.4, 16, '#7a4b32');
+    box(c, 17.6, 17, 1.4, 16, '#7a4b32');
+    box(c, 5, 25, 11, 1.5, '#8a5a3c');
+    box(c, 8, 21, 6, 4, '#263b4a', 0.8);
+    box(c, 23, 23, 10, 10, '#f4f1ea', 1);
+    box(c, 22, 21.6, 12, 1.8, '#8a5a3c');
+    dot(c, 28, 20.4, 1.7, p[2]);
+  } else if (t === 'family') {
+    const p = [
+      ['#f6dcc0', '#e2bf98', '#3c9d6b'],
+      ['#cfe0ee', '#adc6da', '#e4572e'],
+      ['#e9e0b8', '#d1c58f', '#7a4fa3'],
+    ][v % 3];
+    wall(p[0], p[1]);
+    glass(42, 5, 24, 15);
+    box(c, 40, 4, 4, 18, '#fff9');
+    box(c, 64, 4, 4, 18, '#fff9');
+    /* bunk beds, a table for five, a sofa */
+    box(c, 3, 9, 1.6, 24, '#8a5a3c');
+    box(c, 25, 9, 1.6, 24, '#8a5a3c');
+    for (const [y, f] of [
+      [13, p[2]],
+      [25, '#f3a712'],
+    ]) {
+      box(c, 4, y, 21, 4.6, '#fff', 1);
+      box(c, 10, y - 0.6, 15, 5, f, 1);
+    }
+    box(c, 32, 24, 28, 2, '#8a5a3c');
+    for (const x of [34, 56]) box(c, x, 26, 1.8, 7, '#6d452d');
+    for (const x of [38, 45, 52]) box(c, x, 22, 3.6, 2, '#fff', 0.8);
+    box(c, 73, 21, 27, 6, p[2], 2);
+    box(c, 72, 24.4, 29, 7, p[2], 2);
+    box(c, 72, 29, 29, 2.4, '#0002');
+    box(c, 76, 7, 9, 7, '#7a4b32');
+    box(c, 77, 8, 7, 5, '#ffe9c9');
+    box(c, 88, 9, 7, 6, '#7a4b32');
+    box(c, 89, 10, 5, 4, '#7fd1d6');
+    lampD(c, 66);
+    plantD(c, 104, 33, 0.8);
+  } else if (t === 'cowork') {
+    wall(...[
+      ['#e9efe0', '#cad6bb'],
+      ['#f5e4cf', '#dfc6a5'],
+      ['#dfe7f0', '#c0cddb'],
+    ][v % 3]);
+    /* bare brick, one long table, a phone booth */
+    for (let y = 3; y < 20; y += 4)
+      for (let x = 2 + ((y >> 2) % 2) * 4; x < 24; x += 8) box(c, x, y, 7, 3, '#c98567');
+    glass(30, 5, 30, 12);
+    box(c, 12, 23.4, 54, 2, '#b98350');
+    for (const x of [14, 38, 62]) box(c, x, 25, 1.8, 8, '#5a4636');
+    for (const [x, f] of [
+      [18, '#e4572e'],
+      [30, '#2e86ab'],
+      [43, '#f3a712'],
+      [54, '#3c9d6b'],
+    ]) {
+      box(c, x, 18.6, 7, 4.8, '#263b4a', 0.8);
+      box(c, x + 1, 19.5, 5, 3, '#7fd1d6');
+      box(c, x + 1, 28, 5, 1.8, f, 0.8);
+      box(c, x + 3, 29, 1, 4, '#444');
+    }
+    lampD(c, 40);
+    box(c, 72, 7, 14, 26, '#34506b', 1.5);
+    box(c, 74, 10, 10, 16, '#bfe6ea', 1);
+    box(c, 82.6, 20, 1.2, 4, '#ffd166');
+    plantD(c, 91, 33, 0.9);
+  } else if (t === 'hq') {
+    const p = ['#c9a24a', '#ff7657'][v % 2];
+    wall('#e4e8ea', '#c3ccd1');
+    box(c, 0, 0, X, 3, '#27454f');
+    for (const x of [44, 70]) glass(x, 6, 24, 14);
+    /* reception with a logo, a boardroom, a corner office */
+    box(c, 3, 6, 34, 17, '#27454f', 1);
+    tri(c, p, 14, 19, 20, 9, 26, 19);
+    dot(c, 20, 16.6, 1.8, '#f4f1ea');
+    box(c, 8, 24, 24, 9, '#8a5a3c', 1);
+    box(c, 7, 22.6, 26, 2, '#f4f1ea');
+    box(c, 46, 24, 46, 2.4, '#6d452d', 1);
+    box(c, 67, 26, 4, 7, '#4d2e1f');
+    for (const x of [48, 57, 66, 75, 84]) box(c, x, 19.5, 5, 4.5, '#34506b', 1.2);
+    box(c, 99, 3, 1.4, 30, '#7b868e');
+    glass(104, 6, 34, 13);
+    box(c, 108, 23, 26, 2.4, '#4d2e1f');
+    box(c, 110, 25, 2, 8, '#3a2216');
+    box(c, 130, 25, 2, 8, '#3a2216');
+    box(c, 117, 16.6, 9, 6, '#263b4a', 1);
+    box(c, 118, 17.6, 7, 4, '#7fd1d6');
+    plantD(c, 103, 33, 0.8);
+    plantD(c, 139, 33, 0.8);
+  } else if (t === 'gym') {
+    wall('#dfe3ee', '#b9c0d4');
+    box(c, 0, 0, X, 4, '#ff7657');
+    /* a mirror, a treadmill, a rack of weights, a bench */
+    box(c, 5, 7, 48, 15, '#c8e6ee');
+    tri(c, '#e2f4f6', 12, 22, 24, 7, 31, 7, 19, 22);
+    for (const x of [7, 30]) {
+      box(c, x, 30, 19, 2.6, '#263b4a', 1);
+      box(c, x + 15, 18, 1.6, 12, '#5a656b');
+      box(c, x + 12, 17, 6, 2, '#ff7657', 0.8);
+    }
+    for (const y of [12, 19, 26]) {
+      box(c, 58, y + 3, 19, 1.4, '#5a656b');
+      for (const [x, f] of [
+        [59, '#e4572e'],
+        [65, '#f3a712'],
+        [71, '#2e86ab'],
+      ]) {
+        box(c, x, y, 1.6, 3.4, f);
+        box(c, x + 3.4, y, 1.6, 3.4, f);
+        box(c, x, y + 1.2, 5, 1, '#444');
+      }
+    }
+    dot(c, 87, 27.5, 5.5, '#7a4fa3');
+    dot(c, 85.4, 25.8, 1.4, '#b79ad0');
   } else if (t === 'cafe') {
     wall('#ffe2b8', '#e9bd86');
     box(c, 0, 0, X, 5, '#c8402b');
@@ -884,7 +1025,7 @@ function backdrop(h, n) {
 function look(r, h, n) {
   const d = D[r.t],
     off = d.n0
-      ? !r.n || (r.t === 'office' && !r.in) || (r.t !== 'office' && (h > 23 || h < 6 || (!r.in && n > 0.3)))
+      ? !r.n || (isWork(r) ? !r.in : h > 23 || h < 6 || (!r.in && n > 0.3))
       : !isOpen(r);
   return (
     Math.min(r.in | 0, Math.floor((r.w * CW) / 8)) +
@@ -901,7 +1042,19 @@ function paintRoom(r, h, n) {
     rw = r.w * CW;
   const s = sprite(
     r.t,
-    ((r.id * 7 + r.x) % 12) % ({ office: 6, apt: 4, shop: 7, hotel: 2, suite: 2, garden: 7 }[r.t] || 1),
+    ((r.id * 7 + r.x) % 12) %
+      ({
+        office: 6,
+        apt: 4,
+        studio: 4,
+        family: 3,
+        cowork: 3,
+        hq: 2,
+        shop: 7,
+        hotel: 2,
+        suite: 2,
+        garden: 7,
+      }[r.t] || 1),
     r.w,
   );
   g.drawImage(s, X, y - s.ex, rw, FH + s.ex);

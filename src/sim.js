@@ -50,6 +50,7 @@ const D = {
     s: 1,
     rent: 7000,
     n0: 8,
+    market: 'work',
     fmin: 1,
     d: '8 staff, weekdays 9 to 5. They all arrive at once.',
   },
@@ -60,9 +61,58 @@ const D = {
     s: 1,
     rent: 6500,
     n0: 4,
+    market: 'home',
     fmin: 1,
     quiet: 1,
     d: '4 residents. Dislikes noisy neighbours.',
+  },
+  studio: {
+    n: 'Studio flat',
+    w: 3,
+    c: 26000,
+    s: 1,
+    rent: 2900,
+    n0: 2,
+    market: 'home',
+    fmin: 1,
+    d: '2 residents who sleep through anything. Fits narrow gaps and noisy corners.',
+  },
+  cowork: {
+    n: 'Co-working space',
+    w: 8,
+    c: 60000,
+    s: 2,
+    rent: 8200,
+    n0: 10,
+    market: 'work',
+    steady: 1,
+    fmin: 1,
+    d: '10 freelancers. Slumps do not touch its rent, and it still lets when offices stand empty.',
+  },
+  family: {
+    n: 'Family flat',
+    w: 9,
+    c: 105000,
+    s: 2,
+    rent: 12500,
+    n0: 5,
+    market: 'home',
+    fmin: 1,
+    quiet: 1,
+    needs: 'gym',
+    d: '5 residents and a high rent. Needs quiet, and expects a gym in the tower.',
+  },
+  hq: {
+    n: 'Head office',
+    w: 12,
+    c: 190000,
+    s: 3,
+    rent: 20000,
+    n0: 20,
+    market: 'work',
+    fmin: 10,
+    needs: 'rest',
+    d: 'Floor 10 or higher. 20 staff and the best rent of all, but it expects a restaurant.',
   },
   cafe: {
     n: 'Café',
@@ -84,6 +134,7 @@ const D = {
     c: 26000,
     s: 2,
     n0: 2,
+    market: 'stay',
     fee: 6500,
     fmin: 1,
     quiet: 1,
@@ -96,6 +147,7 @@ const D = {
     c: 90000,
     s: 3,
     n0: 3,
+    market: 'stay',
     fee: 16000,
     fmin: 1,
     quiet: 1,
@@ -108,6 +160,7 @@ const D = {
     c: 260000,
     s: 4,
     n0: 4,
+    market: 'stay',
     fee: 45000,
     fmin: 15,
     quiet: 1,
@@ -135,6 +188,18 @@ const D = {
     vis: 20,
     loud: 1,
     d: 'Busiest at weekends.',
+  },
+  gym: {
+    n: 'Gym',
+    w: 8,
+    c: 110000,
+    s: 2,
+    up: 1800,
+    open: [6, 22],
+    seat: 20,
+    fee: 450,
+    vis: 24,
+    d: 'Something to do that does not disturb the neighbours. Families expect one.',
   },
   rest: {
     n: 'Restaurant',
@@ -241,21 +306,26 @@ const D = {
     d: 'Floor 30 or higher, with nothing above. Needed for five stars.',
   },
 };
-/* hold: hours that every other requirement has to stay met before the star is awarded */
+/* hold: hours that every other requirement has to stay met before the star is awarded
+   mix: different kinds of tenant room and business open at once */
 const STAR = [
   0,
   {},
-  { pop: 120 },
-  { pop: 400, app: 60, hold: 24 },
+  { pop: 130, app: 55, mix: 3, hold: 12 },
+  { pop: 500, app: 60, mix: 6, hold: 36 },
   { pop: 1000, app: 65, has: 'metro', visit: 1, hold: 48 },
   { pop: 2500, app: 70, has: 'obs', vips: 2, hold: 72 },
 ];
+/* scenarios keep the early goals their medals were set with */
+const SCENE_STAR = { 2: { pop: 120 }, 3: { pop: 400, app: 60, hold: 24 } };
+const starGoal = (n) => (scene() && SCENE_STAR[n]) || STAR[n];
 const TAX = [0, 0, 0.1, 0.2, 0.3, 0.35]; // share of rent, by star rating
 /* how hard the city is on you.
    pay: share of catalogue income; mood: unhappy tenants pay less, and a bad name keeps new ones away;
    leave: happiness below which tenants pack up; run: daily cost of every floor tile;
    bonus: share of milestone money; vip: score that delights a VIP, with no mark below `worst`; debt: interest per day when overdrawn;
-   fire: how fast emergencies grow; calm: days between them, from and to */
+   fire: how fast emergencies grow; calm: days between them, from and to;
+   want: share of the usual demand; swing: how far booms and slumps go; glut: the lowest a glut can push rents */
 const LEVELS = [
   {
     n: 'Relaxed',
@@ -269,6 +339,9 @@ const LEVELS = [
     debt: 0,
     fire: 0.6,
     calm: [12, 17],
+    want: 1.3,
+    swing: 0.12,
+    glut: 0.9,
   },
   {
     n: 'Standard',
@@ -282,6 +355,9 @@ const LEVELS = [
     debt: 0.02,
     fire: 1,
     calm: [7, 11],
+    want: 1,
+    swing: 0.25,
+    glut: 0.75,
   },
   {
     n: 'Tough',
@@ -295,6 +371,9 @@ const LEVELS = [
     debt: 0.04,
     fire: 1.4,
     calm: [4, 7],
+    want: 0.9,
+    swing: 0.35,
+    glut: 0.65,
   },
 ];
 const HAPPY = 70; // tenants at least this happy pay in full
@@ -353,7 +432,7 @@ function book(k, v) {
 
 /* what a room or business charges today, before happiness */
 const rentOf = (r) =>
-    D[r.t].rent * rules().pay * [0.8, 1, 1.25][r.price] * (r.t === 'office' ? mod('rent') : 1),
+    D[r.t].rent * rules().pay * [0.8, 1, 1.25][r.price] * (isWork(r) ? mod('rent') : 1) * tide(r),
   feeOf = (r) => D[r.t].fee * rules().pay * [0.8, 1, D[r.t].stay ? 1.35 : 1.3][r.price],
   /* tenants judge the whole day from 8:00 to 20:00, not just how they feel at midnight */
   daily = (r) => (rules().mood && r.felt?.[1] ? r.felt[0] / r.felt[1] : eff(r)),
@@ -398,6 +477,9 @@ function blank() {
     saved: 0, // emergencies handled without losing a room
     burnt: 0,
     scene: null,
+    market: newMarkets(),
+    ads: {},
+    grace: 0,
     star: 1,
     led: {},
     last: {},
@@ -974,15 +1056,15 @@ function sched(r, z) {
     },
     d = D[r.t],
     we = Math.floor(z / 1440) % 7 > 4;
-  if (r.t === 'office' && r.n && !we)
-    for (let i = 0; i < 8; i++) {
+  if (isWork(r) && r.n && !we)
+    for (let i = 0; i < d.n0; i++) {
       add(rnd(7.3, 9.6), () => enter(r));
       if (R() < 0.55) add(rnd(11.6, 13.6), () => errand(r, true));
       add(rnd(16.8, 18.8), () => leave(r));
       add(19.6 + i * 0.02, () => leave(r));
     }
-  if (r.t === 'apt' && r.n) {
-    for (let i = 0; i < (we ? 1 : 3); i++) {
+  if (isHome(r) && r.n) {
+    for (let i = 0; i < (we ? 1 : d.n0 - 1); i++) {
       add(rnd(6.8, 9.2), () => leave(r));
       add(rnd(16.2, 19.2), () => enter(r));
     }
@@ -1005,7 +1087,11 @@ function sched(r, z) {
     }
     add(rnd(15.5, 20.5), () => {
       if (!live(r) || r.dirty || r.n || r.hold || !reach(r)) return;
-      if (R() > [0.98, 0.88, 0.62][r.price] * (0.55 + eff(r) / 180) * appeal(r) * (S.conf ? 1.3 : 1)) return;
+      if (
+        R() >
+        [0.98, 0.88, 0.62][r.price] * (0.55 + eff(r) / 180) * appeal(r) * bookings() * (S.conf ? 1.3 : 1)
+      )
+        return;
       r.n = Math.min(d.n0, d.stay + (R() < 0.6));
       for (let i = 0; i < r.n; i++) {
         enter(r);
@@ -1019,7 +1105,7 @@ function sched(r, z) {
   /* deliveries: goods for shops and kitchens early, parcels for offices mid-morning */
   if (S.star > 1 && (r.t === 'cafe' || r.t === 'shop' || r.t === 'rest'))
     for (let i = 0; i < (r.t === 'rest' ? 2 : 1); i++) add(rnd(6, 9), () => deliver(r));
-  if (S.star > 2 && r.t === 'office' && r.n && !we && R() < 0.5) add(rnd(9, 12), () => deliver(r));
+  if (S.star > 2 && isWork(r) && r.n && !we && R() < 0.5) add(rnd(9, 12), () => deliver(r));
   if (d.vis) {
     const same = list(r.t).length,
       n = Math.round(
@@ -1079,6 +1165,7 @@ function newDay() {
   dayWx = R() < 0.25 ? (m === 3 || m === 0 ? 'snow' : 'rain') : 'clear';
   if (scene()?.dry) dayWx = 'clear';
   S.wx = dayWx;
+  turnMarkets();
   S.conf = 0;
   if (dayN() > 4 && R() < 0.12) {
     const e = pick(['conf', 'film', 'lift']);
@@ -1169,16 +1256,17 @@ function hourly() {
   for (const r of items.values()) if (r.cars) r.waits *= 0.93; // a bad reputation fades
   if (h >= 7 && h <= 20)
     for (const r of items.values())
-      if (D[r.t].rent && !r.n && R() < [0.5, 0.34, 0.2][r.price] * name && reach(r)) {
+      if (D[r.t].rent && !r.n && R() < [0.5, 0.34, 0.2][r.price] * name * interest(r) && reach(r)) {
         r.n = D[r.t].n0;
+        census()[D[r.t].market].let += r.n;
         r.mood = 78;
         r.hungry = 0;
         r.bad = 0;
         popup.push({ r, t: 0 });
         soundAt('door', r.f, r.x, 0.6);
-        if (r.t === 'apt') for (let i = 0; i < 4; i++) at(S.T + rnd(1, 60), () => enter(r));
+        if (isHome(r)) for (let i = 0; i < r.n; i++) at(S.T + rnd(1, 60), () => enter(r));
         else if (h < 13 && !wkend())
-          for (let i = 0; i < 8; i++) {
+          for (let i = 0; i < r.n; i++) {
             at(S.T + rnd(1, 60), () => enter(r));
             at(dayN() * 1440 + rnd(16.8, 18.8) * 60, () => leave(r));
           }
@@ -1196,6 +1284,7 @@ function hourly() {
   }
   rate();
   milestones();
+  if (h === 8) marketNews();
   if (h === 14) maybeAsk();
   guestHour(h);
   dealHour();
@@ -1259,9 +1348,18 @@ const noise = remember('hush', (r) => {
   return Math.min(n, 36);
 });
 const green = remember('leaf', (r) => (list('garden').some((g) => Math.abs(g.f - r.f) < 3) ? 10 : 0));
+/* the better homes and offices expect something in the tower */
+const lacks = (r) => (D[r.t].needs && !list(D[r.t].needs).some(reach) ? 18 : 0);
 function eff(r) {
   return clamp(
-    r.mood - noise(r) + green(r) - [-12, 0, 14][r.price] - (r.hungry || 0) - (r.bored || 0) - (r.smell || 0),
+    r.mood -
+      noise(r) +
+      green(r) -
+      lacks(r) -
+      [-12, 0, 14][r.price] -
+      (r.hungry || 0) -
+      (r.bored || 0) -
+      (r.smell || 0),
     0,
     100,
   );
@@ -1277,6 +1375,7 @@ function why(r) {
   if (r.hot) w.push('It is on fire.');
   if (r.wet) w.push('Water is coming through the ceiling.');
   if (r.smell) w.push('It smells: rubbish is piling up on this floor.');
+  if (lacks(r)) w.push(`They expect a ${D[D[r.t].needs].n.toLowerCase()} in the tower.`);
   if (D[r.t].stay > 1 && !list('rest').some(reach)) w.push('Guests expect a restaurant.');
   if (D[r.t].stay > 2 && !green(r)) w.push('Guests expect a winter garden within two floors.');
   if (r.price === 2) w.push('The price is high.');
@@ -1294,9 +1393,12 @@ const appr = () => {
   const l = homes().filter((r) => r.n);
   return l.length ? Math.round(l.reduce((a, r) => a + eff(r) * r.n, 0) / l.reduce((a, r) => a + r.n, 0)) : 0;
 };
+/* kinds of tenant room and business that people can get to */
+const mixed = () => KINDS().filter((t) => (D[t].market || D[t].vis) && list(t).some(reach)).length;
 const meets = (g) =>
   pop() >= g.pop &&
   appr() >= (g.app || 0) &&
+  (!g.mix || mixed() >= g.mix) &&
   (!g.has || list(g.has).some(reach)) &&
   (!g.visit || S.passed) &&
   S.vips >= (g.vips || 0) &&
@@ -1482,7 +1584,7 @@ function advice() {
     if (!list('cafe').length) return ['Staff need lunch: put a Café (C) in the lobby.'];
   }
   if (S.star === 1 && S.cash > 60000) {
-    if (list('office').length < 7)
+    if (list('office').length < 6)
       return [
         `First steps: pick Office, then drag along floor 2 or 3 beside the lift. Each one brings 8 people and ${money(D.office.rent * rules().pay)} a day.`,
       ];
@@ -1491,11 +1593,15 @@ function advice() {
         'Next: click the lift shaft and add a second car, so the morning rush does not queue.',
         list('lift'),
       ];
-    return [
-      'Keep adding offices or apartments. When an upper floor is full, drag from the lift upwards to extend it.',
-    ];
+    if (!items.size || ![...items.values()].some(isHome))
+      return [
+        'The city only wants so many offices. Now add apartments or studio flats: residents bring in more firms, and firms bring in more residents.',
+      ];
   }
-  if (S.cash > 150000) return ['Cash is idle. Another floor of offices or apartments will put it to work.'];
+  const mh = marketHint();
+  if (mh) return mh;
+  if (S.star === 1)
+    return ['Demand is met for now. Check Demand for the week ahead, and save up for the next rise.'];
   return ['All running smoothly. Rent is paid at midnight.'];
 }
 
@@ -1919,6 +2025,9 @@ function dump() {
       sc: S.scene,
       hl: S.hold,
       dp: S.deep,
+      mt: dumpMarkets(),
+      ad: S.ads,
+      gr: S.grace,
     },
     lo: LO,
     g: built.map((a) => [...a].join('')),
@@ -1966,6 +2075,7 @@ const num = (v, a, b, d) => (Number.isFinite(+v) && v !== null ? clamp(+v, a, b)
       'Upkeep and wages',
       'Cleaning and heating',
       'Repairs',
+      'Advertising',
       'Bank interest',
       'Building',
     ])
@@ -2020,6 +2130,10 @@ function load(o) {
   S.bestVip = Math.round(num(o.S.bv, 0, 100, 0));
   S.landmark = o.S.lm ? 1 : 0;
   S.scene = loadScene(o.S.sc);
+  S.market = loadMarkets(o.S.mt);
+  for (const k in MARKETS) S.ads[k] = Math.round(num(o.S.ad?.[k], 0, dayN() + AD.days, 0));
+  S.early = o.S.gr === undefined && !S.scene; // a tower from before demand gets a week to adjust
+  S.grace = S.early ? dayN() + 7 : Math.round(num(o.S.gr, 0, dayN() + 7, 0));
   S.fresh = o.S.an === undefined && S.star > 1; // a tower from before emergencies
   S.nextAlarm = Math.round(num(o.S.an, 0, 1e7, dayN() + 5));
   S.saved = Math.round(num(o.S.as, 0, 1e6, 0));
@@ -2120,7 +2234,7 @@ function load(o) {
     const q = mk(r.t, f, x, e);
     if (q.n)
       q.in =
-        r.t === 'apt'
+        isHome(r)
           ? h < 8 || h > 18 || we
             ? q.n
             : 1
