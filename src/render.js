@@ -24,6 +24,7 @@ const TINT = {
     obs: '#48d3e6',
     laundry: '#d8c49a',
     waste: '#7a5a30',
+    guard: '#3a4fa0',
     metro: '#f2e04a',
     stairs: '#dfe7ea',
     lift: '#5f7280',
@@ -457,6 +458,20 @@ function room(c, t, v, w) {
     for (let y = 12; y < 32; y += 4) box(c, 61, y, 30, 1.2, '#69776c');
     box(c, 60, 8, 32, 2.4, '#f3a712');
     for (let x = 62; x < 92; x += 8) box(c, x, 8, 4, 2.4, '#222');
+  } else if (t === 'guard') {
+    wall('#cfd6e6', '#a9b3cc');
+    box(c, 3, 5, 26, 14, '#1c2740', 1);
+    for (let i = 0; i < 6; i++)
+      box(c, 4.5 + (i % 3) * 8.2, 6.4 + (i > 2 ? 6.2 : 0), 7, 5, i === 4 ? '#ffd166' : '#5fa9c7');
+    box(c, 2, 23, 28, 2.4, '#5a4636');
+    box(c, 4, 25, 2, 8, '#463628');
+    box(c, 26, 25, 2, 8, '#463628');
+    box(c, 34, 8, 6, 14, '#d62f1f', 2);
+    box(c, 36, 5.6, 2, 3, '#27343d');
+    box(c, 44, 6, 13, 27, '#3a4fa0', 1);
+    box(c, 50.2, 6, 0.8, 27, '#2b3b7c');
+    dot(c, 48.6, 20, 0.9, '#ffd166');
+    dot(c, 52.6, 20, 0.9, '#ffd166');
   } else if (t === 'laundry') {
     wall('#d6eef0', '#aed4d8');
     for (let x = 3; x < 44; x += 13) {
@@ -606,6 +621,77 @@ const flakes = Array.from({ length: 90 }, () => [R(), R(), R()]);
 const wx = (x) => (x - cam.x) * cam.z + vw / 2,
   wy = (y) => (y - cam.y) * cam.z + vh / 2,
   FY = (f) => -(f + 1) * FH; /* FY: world y of the top of floor f; street is y=0 */
+/* flames, water and dead shafts, drawn over the rooms every frame */
+function drawAlarm() {
+  const t = performance.now() / 1000;
+  for (const r of items.values()) {
+    const X = r.x * CW,
+      w = r.w * CW,
+      y = FY(r.f);
+    if (r.hot) {
+      const s = S.alarm.spots.find((s) => s.id === r.id && s.work > 0),
+        big = 0.55 + (s ? s.dmg : 0) / 180;
+      g.globalAlpha = 0.35 + 0.1 * Math.sin(t * 9 + r.x);
+      box(g, X, y, w, 33, '#ff7a1a');
+      g.globalAlpha = Math.min(0.75, (s ? s.dmg : 0) / 110);
+      box(g, X, y, w, 33, '#1a1210');
+      g.globalAlpha = 1;
+      for (let i = 0; i < r.w * 1.4; i++) {
+        const x = X + 4 + ((i * 8.7) % (w - 8)),
+          h = (15 + 11 * Math.sin(t * 7 + i * 2.1) + 5 * Math.sin(t * 13 + i)) * big;
+        tri(g, '#ff5a1f', x - 6, y + 33, x + 6, y + 33, x + Math.sin(t * 6 + i) * 3, y + 33 - h);
+        tri(g, '#ffd166', x - 3, y + 33, x + 3, y + 33, x + Math.sin(t * 8 + i) * 2, y + 33 - h * 0.55);
+      }
+      for (let i = 0; i < 4; i++) {
+        const k = (t * 0.35 + i / 4 + r.x * 0.13) % 1;
+        g.globalAlpha = 0.4 * (1 - k);
+        dot(g, X + w * (0.2 + 0.2 * i) + Math.sin(t + i) * 5, y + 8 - k * 46, 5 + k * 9, '#3a3f45');
+      }
+      g.globalAlpha = 1;
+    }
+    if (r.wet) {
+      g.globalAlpha = 0.5;
+      box(g, X, y + 25 + Math.sin(t * 2 + r.x) * 0.8, w, 8, '#4aa3d8');
+      for (let i = 0; i < r.w; i++) box(g, X + 5 + i * CW, y + ((t * 60 + i * 37) % 26), 1.6, 6, '#8fd0f2');
+      g.globalAlpha = 1;
+    }
+    if (r.out) {
+      g.globalAlpha = 0.55;
+      box(g, X, FY(r.hi), w, (r.hi - r.lo + 1) * FH, '#0a1014');
+      g.globalAlpha = 1;
+    }
+  }
+  if (S.alarm.k === 'cut')
+    for (const s of openSpots()) {
+      const r = items.get(s.id),
+        X = (r.x + r.w / 2) * CW,
+        y = FY(r.f) + 10;
+      box(g, X - 8, y, 16, 18, '#4a545c', 2);
+      if (Math.sin(t * 17) > 0.2) {
+        tri(g, '#ffe14a', X - 5, y + 9, X + 2, y - 7, X + 1, y + 8);
+        tri(g, '#ffe14a', X + 5, y + 6, X - 2, y + 22, X - 1, y + 7);
+      }
+    }
+}
+/* a scenario on a narrow lot has neighbours on both sides */
+function drawLot(L, Rr) {
+  const lot = scene()?.lot;
+  if (!lot) return;
+  for (const [a, n, col, dark] of [
+    [lot[0] - 15, 11, '#8a7a72', '#5b4f4a'],
+    [lot[1] + 1, 8, '#71808a', '#4a565e'],
+  ]) {
+    const X = a * CW,
+      w = 15 * CW;
+    if (X > Rr || X + w < L) continue;
+    const top = -n * FH - 12;
+    box(g, X + 2, top, w - 4, -top, col);
+    box(g, X, top - 6, w, 8, dark);
+    for (let f = 0; f < n; f++)
+      for (let i = 0; i < 6; i++)
+        box(g, X + 14 + i * 27, -(f + 1) * FH + 6, 15, 18, (f * 7 + i * 5) % 4 ? '#3d4a55' : '#d9b96a', 1);
+  }
+}
 let ghost = null,
   frame = 0;
 function trolley(a, x, y) {
@@ -625,7 +711,7 @@ function trolley(a, x, y) {
 }
 /* Every look and pose sits on one sheet, drawn at exactly the size it appears on screen.
    Copying pixels one for one is far cheaper than resizing hundreds of people each frame. */
-const LOOKS = [...COL, '#c98a2b', '#ffffff', '#3f6b45', '#20262b', '#ffcf3f']; // couriers, cleaners, porters, inspector, VIPs
+const LOOKS = [...COL, '#c98a2b', '#ffffff', '#3f6b45', '#20262b', '#ffcf3f', GUARD, FIREMAN]; // couriers, cleaners, porters, inspector, VIPs, guards, crews
 let sheets = [],
   sheet = null;
 function useSheet(scale, settled) {
@@ -1185,6 +1271,7 @@ function draw() {
     Rr = cam.x + vw / 2 / cam.z + 20,
     T = cam.y - vh / 2 / cam.z,
     Bt = cam.y + vh / 2 / cam.z;
+  drawLot(L, Rr);
   /* lift cars */
   for (const r of items.values()) {
     if (!D[r.t].shaft) continue;
@@ -1211,10 +1298,10 @@ function draw() {
         cy + 4,
         28,
         29,
-        c.off > 0 || rest ? '#6d7b80' : ex ? '#f3a712' : sv ? '#b9c48f' : '#f4f1ea',
+        r.out || c.off > 0 || rest ? '#6d7b80' : ex ? '#f3a712' : sv ? '#b9c48f' : '#f4f1ea',
         2,
       );
-      box(g, X + 6, cy + 7, 24, 23, rest ? '#3c4a50' : c.door > 0 ? '#ffe9a8' : '#c9d9da');
+      box(g, X + 6, cy + 7, 24, 23, rest || r.out ? '#3c4a50' : c.door > 0 ? '#ffe9a8' : '#c9d9da');
       g.globalAlpha = 1;
       for (let i = 0; i < Math.min(c.load.length, 8); i++) {
         const a = c.load[i],
@@ -1273,6 +1360,7 @@ function draw() {
       dot(g, X + w, -3.5, 1.6, '#9aa5a8');
     }
   }
+  if (S.alarm) drawAlarm();
   /* a landmark wears a golden spire on its observatory, with a light that sweeps at night */
   const crown = S.landmark ? list('obs')[0] : null;
   if (crown) {

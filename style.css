@@ -1048,3 +1048,28 @@ details summary {
 #deal span {
   color: var(--dim);
 }
+
+#alarm {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #6b211a;
+  color: #fff;
+}
+#alarm[hidden] {
+  display: none;
+}
+#alarm b {
+  font-weight: 600;
+}
+#alarm button {
+  width: 100%;
+  margin-top: 4px;
+  background: #ffd166;
+  color: #2b1605;
+}
+#alarm button:hover {
+  background: #ffe09a;
+}

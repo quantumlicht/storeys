@@ -40,11 +40,13 @@ const KEYS = {
   e: 'express',
   y: 'metro',
   q: 'obs',
+  0: 'guard',
   x: 'raze',
 };
 const keyOf = (t) => (Object.entries(KEYS).find(([, v]) => v === t)?.[0] || '').toUpperCase();
 const short = (n) => (n >= 1e6 ? `$${n / 1e6}M` : n >= 1000 ? `$${n / 1000}k` : `$${n}`);
 function pickTool(t) {
+  if (t !== 'raze' && banned(t)) return toast(`${D[t].n} is not allowed in this scenario.`);
   if (t !== 'raze' && D[t].s > S.star) return toast(`${D[t].n} unlocks at ${D[t].s} stars.`);
   setTool(tool === t ? null : t);
 }
@@ -58,7 +60,7 @@ const SECTIONS = [
   ['work', 'Offices and homes', ['office', 'apt']],
   ['fun', 'Shops and leisure', ['cafe', 'rest', 'shop', 'cinema', 'garden', 'obs']],
   ['hotel', 'Hotel', ['hotel', 'suite', 'pent']],
-  ['care', 'Services', ['laundry', 'waste']],
+  ['care', 'Services', ['laundry', 'guard', 'waste']],
 ];
 let unfolded = ['base', 'work', 'fun'];
 try {
@@ -81,8 +83,8 @@ function palette() {
     focus = n.contains(document.activeElement) ? document.activeElement.dataset : null,
     only = narrow.matches ? unfolded.at(-1) : null;
   n.innerHTML = SECTIONS.map(([k, name, all]) => {
-    const have = all.filter((t) => D[t].s <= S.star),
-      next = all.filter((t) => D[t].s === S.star + 1);
+    const have = all.filter((t) => D[t].s <= S.star && !banned(t)),
+      next = scene()?.fixed ? [] : all.filter((t) => D[t].s === S.star + 1);
     if (!have.length && !next.length) return '';
     const open = only ? only === k : unfolded.includes(k);
     return `<section><button class="fold" data-sec="${k}" aria-expanded="${open}"><span>${name}</span><i>${have.length || ''}</i></button>${
@@ -298,8 +300,20 @@ function ui() {
     'clock',
     `${String(Math.floor(h)).padStart(2, 0)}:${String(Math.floor((h % 1) * 6) * 10).padStart(2, 0)}`,
   );
-  const G = nextGoal();
-  if (G) {
+  const C = scene(),
+    G = nextGoal();
+  if (C) {
+    set('gh', C.n);
+    const o = S.scene,
+      l = C.goals().map(([n, a, b, t]) => [n === 'Rooms lost' ? a <= b : a >= b, n, t]);
+    l.push([
+      false,
+      o.done ? 'Finished' : o.out ? 'Time is up' : 'Days left',
+      o.done || o.out ? '' : sceneLeft(),
+    ]);
+    const s = l.map(([o, n, v]) => `<li class="${o ? 'ok' : ''}"><span>${n}</span>${v}</li>`).join('');
+    if ($('gl').dataset.s !== s) $('gl').innerHTML = $('gl').dataset.s = s;
+  } else if (G) {
     set('gh', S.star < 5 ? `To reach ${S.star + 1} stars` : 'To become a landmark');
     const l = [[p >= G.pop, 'Population', `${p} / ${G.pop}`]];
     if (G.app) l.push([a >= G.app, 'Approval', `${a}% / ${G.app}%`]);
@@ -334,12 +348,21 @@ function ui() {
       h = `<b>${dealOf(o).n}</b><span>${dealSays(o)}, ${left > 1 ? left + ' days left' : 'last day'}</span><div class="prog"><i style="width:${clamp((o.n / dealGoal(o)) * 100, 0, 100)}%"></i></div>`;
     if ($('deal').dataset.s !== h) $('deal').innerHTML = $('deal').dataset.s = h;
   }
+  const A = S.alarm;
+  $('alarm').hidden = !A;
+  if (A) {
+    const f = [...new Set(openSpots().map((s) => s.f))].sort((a, b) => a - b),
+      h = `<b>${ALARMS[A.k].n}${f.length ? `, ${f.length > 1 ? `floors ${flo(f[0])} to ${flo(f.at(-1))}` : storey(f[0])}` : ''}</b><span>${alarmSays()}</span>${A.brig ? '' : `<button data-help>Call ${ALARMS[A.k].help}, ${money(helpFee())}</button>`}`;
+    if ($('alarm').dataset.s !== h) $('alarm').innerHTML = $('alarm').dataset.s = h;
+  }
   const M = nextMile();
   set(
     'mile',
-    M
-      ? `Next milestone: ${M.m.n}. ${M.m.d}${M.m.left ? ' ' + M.m.left() : ''} Pays ${money(prize(M.m))}.`
-      : 'Every milestone reached.',
+    C?.fixed
+      ? ''
+      : M
+        ? `Next milestone: ${M.m.n}. ${M.m.d}${M.m.left ? ' ' + M.m.left() : ''} Pays ${money(prize(M.m))}.`
+        : 'Every milestone reached.',
   );
   const [say, goal, name] = advice();
   set('tip', say);
@@ -350,6 +373,7 @@ function ui() {
 $('goal').onclick = (e) => {
   const b = e.target.closest('button');
   if (!b) return $('goal').classList.toggle('open');
+  if (b.dataset.help !== undefined) return (callHelp(), ui());
   if (b.id === 'show') return tipGoal && goTo(...tipGoal);
   menu('goals');
 };
@@ -456,6 +480,7 @@ function toolCard(e) {
     hotel: 'Needs housekeeping in the tower, and quiet neighbours.',
     suite: 'Attracts VIP guests. Takes a cleaner nearly twice as long as a standard room.',
     pent: 'The biggest names ask for these. One needs 10 clear cells, so plan the floor around it.',
+    guard: 'Click a finished one to run a drill: a guard races to the farthest floor and you get the time.',
     waste:
       'Click directly below your lobby, then run a lift down to it. Porters work from 21:00 to 5:30, so keep service lift cars running at night. One room copes with roughly 60 to 80 rooms above.',
     cafe: 'Without one, office staff find no lunch and their happiness drops.',
@@ -560,6 +585,10 @@ function inspect() {
     if (d.fee) rows.push([d.stay ? 'Per night' : 'Per customer', money(feeOf(r))]);
     if (r.inc?.length) rows.push(['Income per cell', money(dense(r)) + ' a day']);
     if (d.up) rows.push(['Upkeep per day', money(d.up)]);
+    if (r.t === 'guard') {
+      rows.push(['Guards out', `${Math.min(GUARDS, r.busy || 0)} of ${GUARDS}`]);
+      bt.push(['drill', 'Run a drill', !!S.alarm || (r.busy || 0) >= GUARDS]);
+    }
     if (r.t === 'waste')
       rows.push(
         ['Porters out', `${r.busy || 0} of ${PORTERS}`],
@@ -616,6 +645,7 @@ $('insp').addEventListener('click', (e) => {
   }
   if (k === 'close') sel = 0;
   if (k === 'car+') buyCars(r, 1);
+  if (k === 'drill') drill(r);
   if (k === 'car-') {
     setCars(r, r.cars.length - 1);
     forget(r);
@@ -639,7 +669,7 @@ const lvlNote = () => {
     l.mood
       ? `Income is ${Math.round(l.pay * 100)}% of the Relaxed rate, every floor tile costs $${l.run} a day, and unhappy tenants pay less. Milestones pay ${Math.round(l.bonus * 100)}%.`
       : 'Full income, no floor costs, and tenants pay in full however unhappy they are.'
-  } VIPs are delighted from ${l.vip} out of 100. You can switch at any time.`;
+  } VIPs are delighted from ${l.vip} out of 100, and emergencies come every ${l.calm[0]} to ${l.calm[1]} days. You can switch at any time.`;
 };
 function menu(mode) {
   const e = $('dlg');
@@ -651,6 +681,13 @@ function menu(mode) {
   if (mode === 'sched') {
     e.hidden = false;
     drawSched();
+    e.scrollTop = 0;
+    e.querySelector('button').focus();
+    return;
+  }
+  if (mode === 'scenes') {
+    e.innerHTML = `<header><h2>Scenarios</h2><button class="x" data-k="close" aria-label="Close">✕</button></header>${sceneList()}`;
+    e.hidden = false;
     e.scrollTop = 0;
     e.querySelector('button').focus();
     return;
@@ -670,8 +707,9 @@ function menu(mode) {
     return;
   }
   e.innerHTML = `<header><h2>${mode === 'win' ? (S.landmark ? 'A city landmark' : 'Five stars') : 'Menu'}</h2><button class="x" data-k="close" aria-label="Close">✕</button></header>${mode === 'win' ? `<p>${pop().toLocaleString('en-US')} people live, work and sleep in your tower. It took ${dayN() + 1} days. ${S.landmark ? 'The city has put a golden spire on your roof, and you can keep building for as long as you like.' : 'There is one title left: landmark status. Objectives shows what it takes.'}</p>` : ''}
- <h3>How it works</h3><p>Pick something to build, then click or drag. Drag across several floors to fill them. With nothing selected, drag to look around and click any room, lift or person for details.</p><p>Waiting for lifts is what upsets people most. Keep homes and hotel rooms three cells away from cafés, shops and restaurants. City taxes take a bigger share of rent as your rating rises, and building costs climb with height. ${rules().mood ? `Tenants below ${HAPPY} happiness pay less than full rent, and a tower with low approval fills slowly. ` : ''}Below ${rules().leave} happiness, they leave after two days.</p><p><b>Happiness</b> is one room’s score out of 100. Lift waits, noise, high prices and missing lunch lower it; a winter garden raises it. <b>Approval</b> is the average across everyone in the tower.</p><p><b>Businesses</b> make money from a few customers a day, so watch the busiest hour. Click one for its verdict. Overcrowded ones turn people away: tenants go hungry and you lose sales. From two stars, residents also want somewhere to go, such as a shop or cinema.</p><p><b>Lift timetables:</b> click a lift to choose how many cars run, where idle ones wait at each time of day, and which floors it serves. Couriers and cleaners push trolleys that fill passenger lifts unless you build a service lift. From three stars, porters use it at night to empty the bins.</p><p>The <b>Report</b> shows your profit, which lifts need more cars, which storeys are bottlenecked, and how much each floor cell earns. <b>Show me</b> next to any message takes you to the spot. <b>Objectives</b> lists what each star needs, the milestones that pay a bonus, and your current contract. Contracts are timed jobs from the city: you can turn one down for free, but missing one you accepted costs money and your name. Every few days someone will ask you to make a decision; the game pauses while you choose.</p><p>Keys: space pauses, 1 to 4 set speed, arrows pan, + and − zoom, G opens objectives, D makes lifts see-through, Z colors rooms by type, M mutes, Ctrl+Z undoes, Esc or right click puts a tool down. On touch, use two fingers to pan and zoom while building.</p>
- <h3>Difficulty</h3><p id="lvl-note">${lvlNote()}</p><div class="row">${LEVELS.map((l, i) => `<button data-lvl="${i}" aria-pressed="${S.lvl === i}">${l.n}</button>`).join('')}</div>
+ <h3>Scenarios</h3><p>${S.scene ? `You are playing <b>${scene().n}</b>. Your own tower is saved.` : 'Four short games with a twist, a goal and medals. Your tower is saved while you play.'}</p><div class="row"><button data-k="scenes">${S.scene ? 'All scenarios' : 'Play a scenario'}</button>${S.scene ? '<button data-k="leave">Back to my tower</button>' : ''}</div>
+ <h3 style="margin-top:14px">How it works</h3><p>Pick something to build, then click or drag. Drag across several floors to fill them. With nothing selected, drag to look around and click any room, lift or person for details.</p><p>Waiting for lifts is what upsets people most. Keep homes and hotel rooms three cells away from cafés, shops and restaurants. City taxes take a bigger share of rent as your rating rises, and building costs climb with height. ${rules().mood ? `Tenants below ${HAPPY} happiness pay less than full rent, and a tower with low approval fills slowly. ` : ''}Below ${rules().leave} happiness, they leave after two days.</p><p><b>Happiness</b> is one room’s score out of 100. Lift waits, noise, high prices and missing lunch lower it; a winter garden raises it. <b>Approval</b> is the average across everyone in the tower.</p><p><b>Businesses</b> make money from a few customers a day, so watch the busiest hour. Click one for its verdict. Overcrowded ones turn people away: tenants go hungry and you lose sales. From two stars, residents also want somewhere to go, such as a shop or cinema.</p><p><b>Lift timetables:</b> click a lift to choose how many cars run, where idle ones wait at each time of day, and which floors it serves. Couriers and cleaners push trolleys that fill passenger lifts unless you build a service lift. From three stars, porters use it at night to empty the bins.</p><p><b>Emergencies</b> start at two stars. A fire spreads to the rooms around it, a burst pipe floods the floors below, and a power cut stops half the lifts. Guards from a security room run to the spot, by lift or stairs, so run a drill to see how long they take. You can also pay for outside help.</p><p>The <b>Report</b> shows your profit, which lifts need more cars, which storeys are bottlenecked, and how much each floor cell earns. <b>Show me</b> next to any message takes you to the spot. <b>Objectives</b> lists what each star needs, the milestones that pay a bonus, and your current contract. Contracts are timed jobs from the city: you can turn one down for free, but missing one you accepted costs money and your name. Every few days someone will ask you to make a decision; the game pauses while you choose.</p><p>Keys: space pauses, 1 to 4 set speed, arrows pan, + and − zoom, G opens objectives, D makes lifts see-through, Z colors rooms by type, M mutes, Ctrl+Z undoes, Esc or right click puts a tool down. On touch, use two fingers to pan and zoom while building.</p>
+ ${S.scene ? '' : `<h3>Difficulty</h3><p id="lvl-note">${lvlNote()}</p><div class="row">${LEVELS.map((l, i) => `<button data-lvl="${i}" aria-pressed="${S.lvl === i}">${l.n}</button>`).join('')}</div>`}
  <h3 style="margin-top:14px">Building keys</h3><p>Press a key again to put the tool down. Hold Shift to build over existing rooms: the old room’s 40% refund comes off the price.</p><dl class="keys">${Object.entries(
    KEYS,
  )
@@ -688,7 +726,7 @@ function menu(mode) {
    )
    .join('')}
  <h3>Graphics</h3><p>If the game stutters, try Fast. It draws a softer picture at up to 30 frames a second.</p><div class="row"><button data-gfx="auto" aria-pressed="${GFX.mode === 'auto'}">Automatic</button><button data-gfx="fast" aria-pressed="${GFX.mode === 'fast'}">Fast</button><button data-gfx="clear" aria-pressed="${GFX.clear}">See-through lifts</button><button data-gfx="fps" aria-pressed="${GFX.fps}">Show frame rate</button></div>
- <h3 style="margin-top:14px">Your game</h3><p>It saves in this browser every night. Copy the code below to move it to another device or keep a backup.</p><textarea id="code" aria-label="Save code" spellcheck="false"></textarea><div class="row"><button data-k="copy">Copy save code</button><button data-k="load">Load pasted code</button><button data-k="new">New tower</button></div>`;
+ <h3 style="margin-top:14px">Your game</h3><p>It saves in this browser every night. Copy the code below to move it to another device or keep a backup.</p><textarea id="code" aria-label="Save code" spellcheck="false"></textarea><div class="row"><button data-k="copy">Copy save code</button><button data-k="load">Load pasted code</button>${S.scene ? '' : '<button data-k="new">New tower</button>'}</div>`;
   $('code').value = btoa(JSON.stringify(dump()));
   e.hidden = false;
   e.querySelector('button').focus();
@@ -772,33 +810,42 @@ function goalsBody() {
         .filter((d) => d.s === n)
         .map((d) => d.n.toLowerCase())
         .join(', ');
-  return `<p>Turn an empty lot into the city’s finest address: <b>five stars</b>. Fill the tower with people, keep them happy, and spend the rent on growing. After that, one title is left: <b>city landmark</b>.</p>
- ${dealBody()} <h3>The road to the top</h3><ol class="road">${[2, 3, 4, 5, 6]
-   .map((n) => {
-     const done = n < 6 ? S.star >= n : !!S.landmark,
-       now = S.star === n - 1;
-     return `<li class="${done ? 'done' : now ? 'now' : ''}"><b>${n < 6 ? `${'★'.repeat(n)} ${n} stars` : 'City landmark'}${done ? ', reached' : now ? ', your next goal' : ''}</b>${
-       done
-         ? ''
-         : `<ul>${needs(n)
-             .map(
-               ([k, a, b, t, done5]) =>
-                 `<li><span>${a >= b ? '✓ ' : ''}${k}</span><span>${now ? t : k === 'People' ? b.toLocaleString('en-US') : k === 'Approval' ? b + '%' : done5 || 'Built and connected'}</span>${now ? bar(a, b) : ''}</li>`,
-             )
-             .join(
-               '',
-             )}</ul>${now ? `<p><b>How:</b> ${HOW[n]()}</p>` : ''}${unlock(n) ? `<small>Unlocks ${unlock(n)}</small>` : ''}`
-     }</li>`;
-   })
-   .join('')}</ol>
+  const fixed = scene()?.fixed;
+  return `${sceneBody()}${S.scene ? '' : `<p>Turn an empty lot into the city’s finest address: <b>five stars</b>. Fill the tower with people, keep them happy, and spend the rent on growing. After that, one title is left: <b>city landmark</b>.</p>`}
+ ${
+   fixed
+     ? ''
+     : `${dealBody()} <h3>The road to the top</h3><ol class="road">${[2, 3, 4, 5, 6]
+         .map((n) => {
+           const done = n < 6 ? S.star >= n : !!S.landmark,
+             now = S.star === n - 1;
+           return `<li class="${done ? 'done' : now ? 'now' : ''}"><b>${n < 6 ? `${'★'.repeat(n)} ${n} stars` : 'City landmark'}${done ? ', reached' : now ? ', your next goal' : ''}</b>${
+             done
+               ? ''
+               : `<ul>${needs(n)
+                   .map(
+                     ([k, a, b, t, done5]) =>
+                       `<li><span>${a >= b ? '✓ ' : ''}${k}</span><span>${now ? t : k === 'People' ? b.toLocaleString('en-US') : k === 'Approval' ? b + '%' : done5 || 'Built and connected'}</span>${now ? bar(a, b) : ''}</li>`,
+                   )
+                   .join(
+                     '',
+                   )}</ul>${now ? `<p><b>How:</b> ${HOW[n]()}</p>` : ''}${unlock(n) ? `<small>Unlocks ${unlock(n)}</small>` : ''}`
+           }</li>`;
+         })
+         .join('')}</ol>`
+ }
 ${S.star === 3 && !S.passed ? ` <h3>Inspection</h3>${S.marks ? `<p>Last time: ${MARKS.map((m, i) => `${m.toLowerCase()} ${S.marks[i]}`).join(', ')}. You need an average of ${PASS}, with nothing below ${FLOOR}.</p>` : ''}${S.visit ? `<p>She comes on day ${S.visit + 1} at 10:00.</p>` : '<div class="row"><button data-k="invite">Invite the inspector for tomorrow</button></div>'}` : ''}
  ${rules().mood && pop() > 30 ? `<h3>Your name in the city</h3><p>${Math.round(S.rep)} out of 100. It follows daytime approval, and bad news travels three times as fast as good. ${fame() < 1 ? `Empty rooms are filling at ${Math.round(fame() * 100)}% of the usual pace, and fewer visitors come.` : 'Empty rooms fill at full pace.'}</p>` : ''}
  <h3>What is holding approval back</h3>${g.length ? `<ul class="miles">${g.map(([k, [n, fix]]) => `<li><b>${k}</b><span>${n.length} ${n.length > 1 ? 'rooms' : 'room'}</span><small>${fix}</small><div class="row"><button data-gripe="${k}">Show me</button>${k === 'Long lift waits' && badLifts().length ? '<button data-gripe="lifts">Show the slow lifts</button>' : ''}</div></li>`).join('')}</ul>` : `<p>Nothing right now. Approval is ${appr()}%.</p>`}
- <h3>Milestones, ${S.done.length} of ${MILES.length}</h3><ul class="miles">${MILES.map((m) => {
-   const ok = S.done.includes(m.id),
-     [a, b] = m.v();
-   return `<li class="${ok ? 'ok' : ''}"><b>${ok ? '✓ ' : ''}${m.n}</b><span>${ok ? 'Paid' : money(prize(m))}</span><small>${m.d}${!ok && m.left ? ` <b class="left">${m.left()}</b>` : ''}</small>${ok ? '' : `<div class="prog"><i style="width:${clamp((a / b) * 100, 0, 100)}%"></i></div>`}</li>`;
- }).join('')}</ul>`;
+ ${
+   fixed
+     ? ''
+     : `<h3>Milestones, ${S.done.length} of ${MILES.length}</h3><ul class="miles">${MILES.map((m) => {
+         const ok = S.done.includes(m.id),
+           [a, b] = m.v();
+         return `<li class="${ok ? 'ok' : ''}"><b>${ok ? '✓ ' : ''}${m.n}</b><span>${ok ? 'Paid' : money(prize(m))}</span><small>${m.d}${!ok && m.left ? ` <b class="left">${m.left()}</b>` : ''}</small>${ok ? '' : `<div class="prog"><i style="width:${clamp((a / b) * 100, 0, 100)}%"></i></div>`}</li>`;
+       }).join('')}</ul>`
+ }`;
 }
 $('dlg').addEventListener('click', (e) => {
   const v = e.target.closest('button')?.dataset.gfx;
@@ -1055,6 +1102,21 @@ $('dlg').addEventListener('click', async (e) => {
   if (!b) return;
   const k = b.dataset.k;
   if (k === 'close') return shut();
+  if (k === 'scenes') return menu('scenes');
+  if (b.dataset.scene || k === 'leave') {
+    if (S.scene && b.dataset.scene === S.scene.id && !b.dataset.sure && !S.scene.done && !S.scene.out) {
+      b.dataset.sure = 1;
+      b.textContent = 'Lose this attempt?';
+      return;
+    }
+    shut();
+    if (k === 'leave') leaveScene();
+    else enterScene(b.dataset.scene);
+    speed = 1;
+    speeds();
+    if (S.scene) menu('goals');
+    return ui();
+  }
   if (b.dataset.lvl) {
     S.lvl = +b.dataset.lvl;
     for (const o of $('dlg').querySelectorAll('[data-lvl]')) o.setAttribute('aria-pressed', o === b);
@@ -1435,14 +1497,28 @@ function loop(t) {
 function start() {
   $('fps').hidden = !GFX.fps;
   size();
+  /* a scenario in progress comes first; if it cannot be read, the player's own tower does */
   let ok = false;
+  const slots = [KEY];
   try {
-    const o = JSON.parse(localStorage.getItem(KEY));
-    if (o) {
-      load(o);
-      ok = true;
-    }
+    if (localStorage.getItem('storeys-now') === 'scene') slots.unshift(SCENE_KEY);
   } catch {}
+  for (const k of slots) {
+    if (ok) break;
+    let raw = null;
+    try {
+      raw = localStorage.getItem(k);
+      const o = JSON.parse(raw);
+      if (o) {
+        load(o);
+        ok = true;
+      }
+    } catch {
+      try {
+        if (raw) localStorage.setItem(k + '-broken', raw); // never lose a tower to a bad read
+      } catch {}
+    }
+  }
   if (!ok) starter();
   speeds();
   tools();
@@ -1452,6 +1528,12 @@ function start() {
   ro.observe(cv);
   if (!ok)
     menu('goals'); // first visit
+  else if (S.fresh)
+    card(
+      'Emergencies are coming',
+      `From day ${S.nextAlarm + 1}, fires, burst pipes and power cuts can strike your tower. Fires spread and destroy rooms. Build a security room, and its guards will run to the trouble by lift or stairs.`,
+      [['I will get ready', 'You have a few quiet days. The Menu also has scenarios to try.']],
+    );
   else if (S.news)
     card(
       'New in your tower',

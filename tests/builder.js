@@ -4,6 +4,7 @@ function runBuilder({ yes = true, days = 200 } = {}) {
   speed = 0;
   const log = [],
     asks = {},
+    alarms = {},
     day = () => (S.T / 1440).toFixed(1);
   const can = (c) => c <= S.cash - 15000;
   const room = (t, f, x) => {
@@ -57,6 +58,8 @@ function runBuilder({ yes = true, days = 200 } = {}) {
   for (const f of [1, 2, 3]) fill('office', f);
   for (const x of [0, 12, 40, 55, 62, 77, 83]) add('room', 'cafe', 0, x);
   add('raise', 0, 4);
+  add('tiles', 'slab', 4, 0, 89);
+  add('room', 'guard', 4, 42);
   fill('office', 4);
   add('need', 3);
   /* three: services below, a hotel floor, food, and offices up to 14 */
@@ -79,6 +82,10 @@ function runBuilder({ yes = true, days = 200 } = {}) {
   for (const x of [20, 62, 80]) add('shaft', 'lift', x, 0, 5);
   for (let f = 6; f <= 10; f++) {
     add('raise', 0, f);
+    if (f === 10) {
+      add('tiles', 'slab', f, 0, 89);
+      add('room', 'guard', f, 42);
+    }
     fill(f === 8 ? 'cafe' : 'office', f);
   }
   for (let f = 11; f <= 14; f++) {
@@ -96,6 +103,10 @@ function runBuilder({ yes = true, days = 200 } = {}) {
   for (const x of [5, 14, 32, 38, 68, 74]) add('shaft', 'lift', x, 15, 16);
   for (let f = 16; f <= 29; f++) {
     add('raise', 15, f);
+    if (f === 22) {
+      add('tiles', 'slab', f, 0, 89);
+      add('room', 'guard', f, 42);
+    }
     fill(f === 18 || f === 25 ? 'cafe' : 'office', f);
   }
   add('tiles', 'slab', 30, 28, 48);
@@ -103,6 +114,7 @@ function runBuilder({ yes = true, days = 200 } = {}) {
   add('room', 'obs', 30, 29);
   const spare = [28, 20, 12, 4, 75].map((x) => [-1, x]).concat([28, 20, 12, 4, 60, 68, 76].map((x) => [-2, x]));
   let i = 0,
+    seenA = null,
     star = 1;
   for (let k = 0; k < (days * 1440) / 0.6; k++) {
     step(0.6);
@@ -110,6 +122,11 @@ function runBuilder({ yes = true, days = 200 } = {}) {
       asks[S.ask] = (asks[S.ask] || 0) + 1;
       answer(yes && S.cost < S.cash * 0.3);
     }
+    if (S.alarm && S.alarm !== seenA) {
+      seenA = S.alarm;
+      alarms[S.alarm.k] = (alarms[S.alarm.k] || 0) + 1;
+    }
+    if (S.alarm && !S.alarm.brig && openSpots().length > 3) callHelp();
     if (S.offer) {
       answerDeal(yes);
       $('ask').hidden = true;
@@ -163,6 +180,6 @@ function runBuilder({ yes = true, days = 200 } = {}) {
       );
     if (S.star === 5) break;
   }
-  log.push('decisions ' + JSON.stringify(asks), 'milestones ' + S.done, `contracts kept ${S.deals}`, `marks ${S.marks}`);
+  log.push('decisions ' + JSON.stringify(asks), 'milestones ' + S.done, `contracts kept ${S.deals}`, `emergencies ${JSON.stringify(alarms)} handled ${S.saved} rooms burnt ${S.burnt}`, `marks ${S.marks}`);
   return log;
 }

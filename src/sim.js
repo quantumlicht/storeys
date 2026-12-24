@@ -150,6 +150,15 @@ const D = {
     loud: 1,
     d: 'Evening diners from the street and the hotel.',
   },
+  guard: {
+    n: 'Security room',
+    w: 5,
+    c: 80000,
+    s: 2,
+    up: 3500,
+    fmin: LO,
+    d: 'Three guards who run to fires, burst pipes and power cuts. Put it where they can get anywhere fast.',
+  },
   waste: {
     n: 'Waste room',
     w: 8,
@@ -245,11 +254,48 @@ const TAX = [0, 0, 0.1, 0.2, 0.3, 0.35]; // share of rent, by star rating
 /* how hard the city is on you.
    pay: share of catalogue income; mood: unhappy tenants pay less, and a bad name keeps new ones away;
    leave: happiness below which tenants pack up; run: daily cost of every floor tile;
-   bonus: share of milestone money; vip: score that delights a VIP, with no mark below `worst`; debt: interest per day when overdrawn */
+   bonus: share of milestone money; vip: score that delights a VIP, with no mark below `worst`; debt: interest per day when overdrawn;
+   fire: how fast emergencies grow; calm: days between them, from and to */
 const LEVELS = [
-  { n: 'Relaxed', pay: 1, mood: 0, leave: 30, run: 0, bonus: 1, vip: 68, worst: 0, debt: 0 },
-  { n: 'Standard', pay: 0.75, mood: 1, leave: 40, run: 50, bonus: 0.6, vip: 76, worst: 65, debt: 0.02 },
-  { n: 'Tough', pay: 0.6, mood: 1, leave: 45, run: 90, bonus: 0.4, vip: 82, worst: 70, debt: 0.04 },
+  {
+    n: 'Relaxed',
+    pay: 1,
+    mood: 0,
+    leave: 30,
+    run: 0,
+    bonus: 1,
+    vip: 68,
+    worst: 0,
+    debt: 0,
+    fire: 0.6,
+    calm: [12, 17],
+  },
+  {
+    n: 'Standard',
+    pay: 0.75,
+    mood: 1,
+    leave: 40,
+    run: 50,
+    bonus: 0.6,
+    vip: 76,
+    worst: 65,
+    debt: 0.02,
+    fire: 1,
+    calm: [7, 11],
+  },
+  {
+    n: 'Tough',
+    pay: 0.6,
+    mood: 1,
+    leave: 45,
+    run: 90,
+    bonus: 0.4,
+    vip: 82,
+    worst: 70,
+    debt: 0.04,
+    fire: 1.4,
+    calm: [4, 7],
+  },
 ];
 const HAPPY = 70; // tenants at least this happy pay in full
 const rules = () => LEVELS[S.lvl];
@@ -288,6 +334,7 @@ const list = (t) => [...items.values()].filter((r) => r.t === t),
   dayN = () => Math.floor(S.T / 1440),
   wkend = () => dayN() % 7 > 4;
 const isOpen = (r) => {
+  if (r.hot || r.wet) return false;
   const o = D[r.t].open;
   return !o || (hour() >= o[0] && hour() < o[1]);
 };
@@ -346,6 +393,11 @@ function blank() {
     wasNights: 0,
     bestVip: 0,
     landmark: 0,
+    alarm: null,
+    nextAlarm: 6,
+    saved: 0, // emergencies handled without losing a room
+    burnt: 0,
+    scene: null,
     star: 1,
     led: {},
     last: {},
@@ -448,7 +500,7 @@ const skyTiles = (f) => {
   return n;
 };
 const canStop = (r, f) => r.t !== 'express' || f <= 0 || f % 10 === 0 || hubs.has(f);
-const stops = (r, f) => f >= r.lo && f <= r.hi && canStop(r, f) && !r.skip?.includes(f);
+const stops = (r, f) => !r.out && f >= r.lo && f <= r.hi && canStop(r, f) && !r.skip?.includes(f);
 
 /* ---------- lift timetables ----------
    r.sch holds eight [parking, cars] pairs: four periods on weekdays, then the same four at weekends.
@@ -534,13 +586,14 @@ function graph() {
   }
 }
 const seg = (f, x) => (f === 0 ? segAt[row(0)][0] : (segAt[row(f)]?.[clamp(Math.floor(x), 0, W - 1)] ?? -1));
+/* staff: false, true for a trolley, 2 for a guard, who may use everything and does not mind stairs */
 function route(f1, x1, f2, x2, staff = false) {
   if (dirty) graph();
   const a = seg(f1, x1),
     b = seg(f2, x2);
   if (a < 0 || b < 0) return null;
   if (a === b) return [];
-  const k = (a * 4096 + b) * 2 + +staff;
+  const k = (a * 4096 + b) * 3 + +staff;
   if (routes.has(k)) return routes.get(k);
   const n = segs.length,
     ds = new Float64Array(n).fill(1e9),
@@ -562,11 +615,11 @@ function route(f1, x1, f2, x2, staff = false) {
         }
       };
       if (r.t === 'stairs')
-        go(f === r.f ? f + 1 : r.f, staff ? 70 : 10); // trolleys avoid stairs
+        go(f === r.f ? f + 1 : r.f, staff === 2 ? 7 : staff ? 70 : 10); // trolleys avoid stairs
       else {
         const q = r.q[f],
           l = q ? q.u.length + q.d.length : 0,
-          base = 14 + (l * 1.6) / running(r) + (staff && r.t !== 'service' ? 40 : 0);
+          base = 14 + (l * 1.6) / running(r) + (staff === true && r.t !== 'service' ? 40 : 0);
         for (let g = r.lo; g <= r.hi; g++)
           if (g !== f && stops(r, g)) go(g, base + (Math.abs(g - f) * 0.25) / D[r.t].v); // faster lifts are worth a change
       }
@@ -604,7 +657,7 @@ function bestLift(a, p) {
       n = q ? q[p.to > p.from ? 'u' : 'd'].length : 0;
     const score =
       ((n + heading(r, p)) / (running(r) * d.cap)) * 40 +
-      (a.staff && r.t !== 'service' ? 60 : 0) +
+      (a.staff === true && r.t !== 'service' ? 60 : 0) +
       r.waits * 0.08 +
       Math.abs(r.x + 1.5 - a.x) * 0.7 +
       Math.abs(p.to - p.from) / d.v / 2;
@@ -621,7 +674,7 @@ const reach = (r) => !!route(0, 0, r.f, r.x + 1);
 /* ---------- people ---------- */
 const COL = ['#e4572e', '#2e86ab', '#f3a712', '#7a4fa3', '#3c9d6b', '#d94f86', '#34506b', '#f4f1ea'],
   SKIN = ['#f1c9a5', '#d9a273', '#a86b43', '#6f4430'];
-/* cargo: how many places a trolley takes in a lift; whoever pushes one counts as staff */
+/* cargo: how many places a trolley takes in a lift; whoever pushes one counts as staff. -1 is someone in a hurry */
 function trip(f, x, tf, tx, rate, done, look, cargo = 0) {
   const a = {
     f,
@@ -636,10 +689,10 @@ function trip(f, x, tf, tx, rate, done, look, cargo = 0) {
     i: 0,
     col: look || pick(COL),
     sk: pick(SKIN),
-    v: rnd(0.75, 1.05),
+    v: cargo < 0 ? 3 : rnd(0.75, 1.05),
     ph: R() * 9,
-    sz: cargo || 1,
-    staff: cargo > 0,
+    sz: Math.max(1, cargo),
+    staff: cargo < 0 ? 2 : cargo > 0,
   };
   a.path = route(f, x, tf, tx, a.staff);
   if (!a.path) {
@@ -691,7 +744,10 @@ function stepAgent(a, dt) {
         a.st = 'wait';
         a.w0 = 0;
         const q = (p.r.q[p.from] ||= { u: [], d: [] });
-        (p.to > p.from ? q.u : q.d).push(a);
+        const l = p.to > p.from ? q.u : q.d;
+        if (a.staff === 2)
+          l.unshift(a); // guards go to the front of the queue
+        else l.push(a);
       }
     } else {
       a.x += Math.sign(d) * s;
@@ -736,6 +792,7 @@ function stepAgent(a, dt) {
 }
 /* collective control: sweep one way, then the other */
 function stepCar(r, c, dt) {
+  if (r.out) return; // no power
   if (c.off > 0) {
     c.off -= dt;
     return;
@@ -1020,6 +1077,7 @@ function newDay() {
   const z = dayN() * 1440,
     m = Math.floor(dayN() / 7) % 4;
   dayWx = R() < 0.25 ? (m === 3 || m === 0 ? 'snow' : 'rain') : 'clear';
+  if (scene()?.dry) dayWx = 'clear';
   S.wx = dayWx;
   S.conf = 0;
   if (dayN() > 4 && R() < 0.12) {
@@ -1141,6 +1199,8 @@ function hourly() {
   if (h === 14) maybeAsk();
   guestHour(h);
   dealHour();
+  alarmHour();
+  sceneHour();
   if (h === 20) owners();
 }
 function clean() {
@@ -1214,6 +1274,8 @@ function why(r) {
   else if (noise(r)) w.push('A passenger lift runs past the door, which is a little noisy.');
   if ((r.hungry || 0) > 5) w.push('Nowhere to eat nearby.');
   if ((r.bored || 0) > 3) w.push('There is nothing to do: residents want a shop, a cinema or the like.');
+  if (r.hot) w.push('It is on fire.');
+  if (r.wet) w.push('Water is coming through the ceiling.');
   if (r.smell) w.push('It smells: rubbish is piling up on this floor.');
   if (D[r.t].stay > 1 && !list('rest').some(reach)) w.push('Guests expect a restaurant.');
   if (D[r.t].stay > 2 && !green(r)) w.push('Guests expect a winter garden within two floors.');
@@ -1241,6 +1303,7 @@ const meets = (g) =>
   S.deals >= (g.deals || 0) &&
   S.done.length >= (g.miles || 0);
 function rate() {
+  if (scene()?.fixed) return;
   const g = nextGoal(),
     last = S.star === 5;
   if (!g) return;
@@ -1264,6 +1327,7 @@ function rate() {
       return menu('win');
     }
     S.star++;
+    if (S.star === 2) S.nextAlarm = dayN() + 6;
     stale = true; // the lobby is refitted for every star
     if (S.star === 3) {
       S.wasteFrom = dayN() + 3;
@@ -1284,10 +1348,28 @@ function rate() {
   }
 }
 function advice() {
+  if (S.alarm) {
+    const l = openSpots();
+    return [
+      S.alarm.k === 'cut'
+        ? 'Power is out. People use the lifts that still run, so expect queues until it is fixed.'
+        : S.alarm.brig || list('guard').length
+          ? 'Watch how long help takes to arrive: that is how good your lifts are.'
+          : 'Nobody is coming to help. Call for it below, and build a security room before the next one.',
+      l.map((s) => items.get(s.id)),
+      ALARMS[S.alarm.k].n,
+    ];
+  }
   const it = [...items.values()],
     v = it.filter(
       (r) =>
-        (D[r.t].n0 || D[r.t].vis || r.t === 'metro' || r.t === 'laundry' || r.t === 'waste') && !reach(r),
+        (D[r.t].n0 ||
+          D[r.t].vis ||
+          r.t === 'metro' ||
+          r.t === 'laundry' ||
+          r.t === 'waste' ||
+          r.t === 'guard') &&
+        !reach(r),
     ),
     c = v[0];
   if (c)
@@ -1318,6 +1400,11 @@ function advice() {
     return [
       'Delivery trolleys take three places each in your passenger lifts. A service lift would free that space.',
       [l],
+    ];
+  if (S.star > 1 && S.nextAlarm < 1e5 && pop() >= 60 && !list('guard').length)
+    return [
+      'Fires, burst pipes and power cuts can happen from now on. Build a security room (0), so guards can deal with them.',
+      lobbySpot(),
     ];
   if (S.star >= 3 && !list('waste').length)
     return [
@@ -1429,6 +1516,7 @@ function step(dt) {
       clean();
       rounds();
       watchLifts();
+      alarmTick();
       dirty = true; // refresh routes so new queues count
     }
     const l = ev.get(m);
@@ -1500,7 +1588,9 @@ function check(t, f, x, gone) {
   let c = d.cell ? d.c : priceAt(t, f) + bare(f, x, w);
   const over = [],
     no = (e) => ({ e, c, over });
-  if (x < 0 || x + w > W) return no('That is past the edge of your lot.');
+  const [x0, x1] = scene()?.lot || [0, W - 1];
+  if (x < x0 || x + w - 1 > x1) return no('That is past the edge of your lot.');
+  if (banned(t)) return no(`${d.n} is not allowed in this scenario.`);
   if (f < LO || f > HI) return no('That is as far as you can build.');
   if (d.cell) {
     if (t === 'lobby' && f) return no('Lobby goes at street level. Higher up, use Sky lobby.');
@@ -1822,6 +1912,11 @@ function dump() {
       wn: S.wasNights,
       bv: S.bestVip,
       lm: S.landmark,
+      al: dumpAlarm(),
+      an: S.nextAlarm,
+      as: S.saved,
+      ab: S.burnt,
+      sc: S.scene,
       hl: S.hold,
       dp: S.deep,
     },
@@ -1854,7 +1949,8 @@ function dump() {
 }
 function save() {
   try {
-    localStorage.setItem(KEY, JSON.stringify(dump()));
+    localStorage.setItem(S.scene ? SCENE_KEY : KEY, JSON.stringify(dump()));
+    localStorage.setItem('storeys-now', S.scene ? 'scene' : '');
   } catch {}
 }
 const num = (v, a, b, d) => (Number.isFinite(+v) && v !== null ? clamp(+v, a, b) : d),
@@ -1869,6 +1965,7 @@ const num = (v, a, b, d) => (Number.isFinite(+v) && v !== null ? clamp(+v, a, b)
       'Recycling',
       'Upkeep and wages',
       'Cleaning and heating',
+      'Repairs',
       'Bank interest',
       'Building',
     ])
@@ -1922,6 +2019,11 @@ function load(o) {
   S.wasNights = Math.round(num(o.S.wn, 0, 1e6, 0));
   S.bestVip = Math.round(num(o.S.bv, 0, 100, 0));
   S.landmark = o.S.lm ? 1 : 0;
+  S.scene = loadScene(o.S.sc);
+  S.fresh = o.S.an === undefined && S.star > 1; // a tower from before emergencies
+  S.nextAlarm = Math.round(num(o.S.an, 0, 1e7, dayN() + 5));
+  S.saved = Math.round(num(o.S.as, 0, 1e6, 0));
+  S.burnt = Math.round(num(o.S.ab, 0, 1e6, 0));
   S.done = MILES.map((m) => m.id).filter((i) => arr(o.S.done).includes(i));
   S.days = arr(o.S.days)
     .slice(-14)
@@ -2031,6 +2133,7 @@ function load(o) {
               : 0;
   }
   dirty = stale = true;
+  loadAlarm(o.S.al);
   graph();
   sniff();
   for (const r of items.values()) sched(r, dayN() * 1440);

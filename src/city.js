@@ -307,10 +307,18 @@ const MILES = [
     v: () => [Math.max(0, S.days.at(-1)?.[0] || 0), 5e6],
   },
   { id: 'bond', n: 'The city’s favourite', d: 'Keep 20 contracts.', r: 2000000, v: () => [S.deals, 20] },
+  {
+    id: 'ready',
+    n: 'Ready for anything',
+    d: 'Deal with 5 emergencies without losing a room.',
+    r: 300000,
+    v: () => [S.saved, 5],
+  },
   { id: 'metro', n: 'Metropolis', d: 'Reach 8,000 people.', r: 6000000, v: () => [pop(), 8000] },
 ];
 const prize = (m) => Math.round(m.r * rules().bonus);
 function milestones() {
+  if (scene()?.fixed) return;
   const got = MILES.filter((m) => {
     if (S.done.includes(m.id)) return false;
     const [a, b] = m.v();
@@ -459,19 +467,23 @@ function about(a) {
       ? a.tour.kind === 'vip'
         ? 'VIP guest'
         : 'City inspector'
-      : a.staff
-        ? a.col === COURIER
-          ? 'Courier'
-          : a.col === PORTER
-            ? 'Porter'
-            : 'Cleaner'
-        : r?.t === 'office'
-          ? `Works on ${place(r.f)}`
-          : r?.t === 'apt'
-            ? `Lives on ${place(r.f)}`
-            : D[r?.t]?.stay
-              ? `Hotel guest, ${place(r.f)}`
-              : 'Visitor',
+      : a.staff === 2
+        ? a.col === GUARD
+          ? 'Security guard'
+          : 'Emergency crew'
+        : a.staff
+          ? a.col === COURIER
+            ? 'Courier'
+            : a.col === PORTER
+              ? 'Porter'
+              : 'Cleaner'
+          : r?.t === 'office'
+            ? `Works on ${place(r.f)}`
+            : r?.t === 'apt'
+              ? `Lives on ${place(r.f)}`
+              : D[r?.t]?.stay
+                ? `Hotel guest, ${place(r.f)}`
+                : 'Visitor',
     goal = to ? `${D[to.t].n}, ${place(to.f)}` : 'Home, across town',
     now = {
       walk: 'Walking',
@@ -493,6 +505,12 @@ function about(a) {
             : a.tour.kind === 'vip'
               ? 'Charming. Let us see the rest.'
               : 'Let us see how you keep the place.';
+  else if (a.staff === 2)
+    say = !S.alarm
+      ? 'All clear. Heading back.'
+      : a.st === 'wait'
+        ? 'Come on, come on.'
+        : 'Out of the way, please!';
   else if (a.st === 'wait')
     say =
       a.w0 > 70

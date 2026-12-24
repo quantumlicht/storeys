@@ -35,6 +35,8 @@ Towers can rise to floor 100 and go down to basement 15.
 - `src/audio.js`: synthesised effects and ambience, no audio files
 - `src/insight.js`: hourly lift logs, what each lift needs, and the places that hints point to
 - `src/deals.js`: contracts from the city and the landmark goal
+- `src/alarm.js`: emergencies, security guards and outside help
+- `src/scenes.js`: scenarios, their goals and medals, in a save slot of their own
 - `src/ui.js`: interface, input, main loop
 
 The files are plain scripts sharing one scope, loaded in that order, so the game also runs from `file://`. Most balance numbers are in `D`, `STAR` and `TAX` at the top of `sim.js`.
@@ -46,6 +48,8 @@ Raise the `?v=` number on every script and the stylesheet in `index.html`, so br
 ## Tests
 
 Difficulty lives in `LEVELS` in `src/sim.js` (Relaxed, Standard, Tough). To compare settings, run `runBuilder` from `tests/builder.js` with `S.lvl` set after `starter()`.
+
+`tests/scenes.js` holds a scripted player for each scenario: `playScene('heat', 'one')` plays Heatwave with a single security room. Medal thresholds come from its runs.
 
 New games start on an empty lot. `tests/playtest.py` plays one from nothing to five stars with the builder in `tests/builder.js`; other tests load a small ready-made tower from `tests/sample.js`. `python3 tests/features.py` clicks through each feature.
 

@@ -308,6 +308,20 @@ const FX = {
     hit(o, t, [[1150, 0.16, 0.025]]);
     hiss(o, t + 0.035, 0.008, { f: 2100, q: 1, g: 0.45 });
   },
+  /* a hand-cranked alarm bell */
+  alarm(o, t) {
+    for (let i = 0; i < 26; i++)
+      hit(
+        o,
+        t + i * 0.055,
+        [
+          [i % 2 ? 1180 : 1245, 0.16, 0.16],
+          [2890, 0.06, 0.09],
+          [4710, 0.03, 0.05],
+        ],
+        i < 4 ? 0.5 + i * 0.12 : i > 21 ? 0.7 - (i - 21) * 0.1 : 0.9,
+      );
+  },
   /* tower bells over an applauding crowd */
   star(o, t) {
     [523.25, 659.25, 783.99].forEach((f, i) =>
