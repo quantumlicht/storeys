@@ -23,6 +23,7 @@ const KEYS = {
   j: 'sky',
   b: 'slab',
   t: 'stairs',
+  '.': 'escalator', // every letter and number is taken
   l: 'lift',
   o: 'office',
   a: 'apt',
@@ -61,7 +62,7 @@ function setSwap(held) {
 }
 /* the build list, in sections that fold; which ones are open is remembered */
 const SECTIONS = [
-  ['base', 'Floors and lifts', ['lobby', 'sky', 'slab', 'stairs', 'lift', 'service', 'express', 'metro']],
+  ['base', 'Floors and lifts', ['lobby', 'sky', 'slab', 'stairs', 'escalator', 'lift', 'service', 'express', 'metro']],
   ['work', 'Offices and homes', ['office', 'apt', 'studio', 'cowork', 'family', 'hq']],
   ['fun', 'Shops and leisure', ['cafe', 'rest', 'shop', 'gym', 'cinema', 'garden', 'obs']],
   ['hotel', 'Hotel', ['hotel', 'suite', 'pent']],
@@ -135,7 +136,7 @@ function palette() {
         c.translate(-8, 12);
         c.scale(0.36, 0.62);
       } else c.scale(k, k);
-      if (t === 'stairs') box(c, 0, 0, 60, 40, '#cfdcd8');
+      if (isStair(t)) box(c, 0, 0, 60, 40, '#cfdcd8');
       room(c, t, 0, d.w);
     }
   });
@@ -464,7 +465,9 @@ function toolCard(e) {
       add('Extra car', money(d.car));
       add('People per car', d.cap);
     }
+    if (tool === 'escalator') add('Upgrading stairs', money(d.c - D.stairs.c));
     if (d.w) add('Width', d.w + ' cells');
+    add('Time per flight', d.mins && d.mins + ' min');
     add(d.stay ? 'Guests' : 'People', d.n0 && (d.stay ? 'Up to ' + d.n0 : d.n0));
     if (d.market && marketOn()) add('Demand', marketSays(d.market).name);
     add('Rent per day', d.rent && money(d.rent * rules().pay));
@@ -480,8 +483,9 @@ function toolCard(e) {
       ? 'Press on the lowest floor and drag up. To extend a lift, start the drag on its shaft.'
       : d.uniq
         ? 'Click where it should go. You can only have one.'
-        : tool === 'stairs'
-          ? 'Click a clear spot on the lower floor.'
+        : isStair(tool)
+          ? 'Click a clear spot on the lower floor.' +
+            (tool === 'escalator' ? ' Or click a staircase to upgrade it, and drag up to upgrade a whole stack.' : '')
           : 'Click for one, or drag sideways for a row.' +
             (tool === 'lobby'
               ? ' It can run to both edges of your lot.'
@@ -504,7 +508,9 @@ function toolCard(e) {
     cafe: 'Without one, office staff find no lunch and their happiness drops.',
     lift: 'Lifts can run in front of finished rooms, for a little extra per floor. Homes behind one hear it slightly.',
     stairs:
-      'They can go in front of any room. Most useful near the street and around cafés, where people move only a floor or two. Click one later to see how busy it is, or to upgrade it to an escalator.',
+      'They can go in front of any room. Most useful near the street and around cafés, where people move only a floor or two. Click one later to see how busy it is.',
+    escalator:
+      'Best between the street and busy lower floors. Trolleys cannot use it, so cleaners and couriers still need a lift.',
     slab: 'Rooms include their own floor. Use this to fill gaps, so people can walk past and the next storey has support.',
     metro: 'Click directly below your lobby, then extend a lift down to it, or nobody can use it.',
     service: 'Worth it once you have several shops, cafés or hotel rooms. Passengers never use it.',
@@ -552,7 +558,7 @@ function inspect() {
       ['car+', `Add car, ${money(d.car)}`, r.cars.length > 7 || S.cash < d.car],
       ['car-', 'Remove car', r.cars.length < 2],
     );
-  } else if (r.t === 'stairs') {
+  } else if (isStair(r.t)) {
     const { now, last, hr } = climbs(r),
       top = hr.indexOf(Math.max(...hr)),
       on = agents.filter((a) => a.st === 'stair' && a.path[a.i]?.r === r).length;
@@ -561,22 +567,16 @@ function inspect() {
         'Links',
         [r.f, r.f + 1].map((f) => (f === 0 ? 'Street' : f < 0 ? 'B' + -f : 'Floor ' + f)).join(' and '),
       ],
-      [r.esc ? 'On it now' : 'On the stairs now', on],
+      [r.t === 'escalator' ? 'On it now' : 'On the stairs now', on],
       ['Up today', now[0]],
       ['Down today', now[1]],
       ['Busiest hour today', hr[top] ? `${top}:00, ${hr[top]} people` : 'None yet'],
       ['Yesterday', last[0] + last[1] + ' people'],
-      ['Time per flight', flight(r).mins + ' min'],
-      ['Upkeep', r.esc ? money(ESC.up) + ' a day' : 'None'],
+      ['Time per flight', d.mins + ' min'],
+      ['Upkeep', d.up ? money(d.up) + ' a day' : 'None'],
     );
-    if (!r.esc && !scene())
-      bt.push([
-        'esc',
-        S.star < ESC.s
-          ? `Escalator, from ${ESC.s} stars`
-          : `Upgrade to an escalator, ${money(ESC.c)}`,
-        !canEsc(r),
-      ]);
+    if (r.t === 'stairs' && !banned('escalator') && S.star >= D.escalator.s)
+      bt.push(['esc', `Upgrade to an escalator, ${money(upgrade(r).c)}`, upgrade(r).c > S.cash]);
   } else {
     rows.push(['Floor', r.f === 0 ? 'Street' : r.f]);
     if (d.n0)
@@ -632,7 +632,7 @@ function inspect() {
     w.push(
       `Nobody is looking for ${MARKETS[d.market].n.toLowerCase()} at this price. Lower it, advertise, or build something else here.`,
     );
-  const h = `${pinBar()}<header><h2>${nameOf(r)}</h2><button class="x" data-k="close" aria-label="Close">✕</button></header><dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>${d.shaft ? liftSays(r) : ''}${d.vis ? ((t) => `<p class="verdict ${t.k}"><b>${t.name}.</b> ${t.tip}</p>`)(trade([r])) : ''}${d.shaft ? `<p class="note">${PERIODS[period()][0]}, ${wkend() ? 'weekend' : 'weekday'}: ${running(r)} of ${r.cars.length} running, idle cars wait ${PARK[slot(r)[0]].toLowerCase()}.</p><div class="row"><button data-k="sched">Timetable and stops</button></div>` : ''}${w.map((t) => `<p class="warn" style="margin-top:6px;font-size:14px">${t}</p>`).join('')}${d.rent || d.fee ? `<div class="row" role="group" aria-label="Price">${['Low', 'Standard', 'High'].map((t, i) => `<button data-p="${i}" aria-pressed="${r.price === i}">${t}</button>`).join('')}</div>${list(r.t).some((o) => o.price !== r.price) ? '<div class="row"><button data-k="all">Use this price for every ' + d.n.toLowerCase() + '</button></div>' : list(r.t).length > 1 ? `<p class="note">All ${list(r.t).length} use this price, and new ones will too.</p>` : ''}` : ''}${bt.length ? `<div class="row">${bt.map(([k, l, x]) => `<button data-k="${k}" ${x ? 'disabled' : ''}>${l}</button>`).join('')}</div>` : ''}`;
+  const h = `${pinBar()}<header><h2>${d.n}</h2><button class="x" data-k="close" aria-label="Close">✕</button></header><dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>${d.shaft ? liftSays(r) : ''}${d.vis ? ((t) => `<p class="verdict ${t.k}"><b>${t.name}.</b> ${t.tip}</p>`)(trade([r])) : ''}${d.shaft ? `<p class="note">${PERIODS[period()][0]}, ${wkend() ? 'weekend' : 'weekday'}: ${running(r)} of ${r.cars.length} running, idle cars wait ${PARK[slot(r)[0]].toLowerCase()}.</p><div class="row"><button data-k="sched">Timetable and stops</button></div>` : ''}${w.map((t) => `<p class="warn" style="margin-top:6px;font-size:14px">${t}</p>`).join('')}${d.rent || d.fee ? `<div class="row" role="group" aria-label="Price">${['Low', 'Standard', 'High'].map((t, i) => `<button data-p="${i}" aria-pressed="${r.price === i}">${t}</button>`).join('')}</div>${list(r.t).some((o) => o.price !== r.price) ? '<div class="row"><button data-k="all">Use this price for every ' + d.n.toLowerCase() + '</button></div>' : list(r.t).length > 1 ? `<p class="note">All ${list(r.t).length} use this price, and new ones will too.</p>` : ''}` : ''}${bt.length ? `<div class="row">${bt.map(([k, l, x]) => `<button data-k="${k}" ${x ? 'disabled' : ''}>${l}</button>`).join('')}</div>` : ''}`;
   e.hidden = false;
   if (h !== insKey) {
     insKey = h;
@@ -678,7 +678,7 @@ $('insp').addEventListener('click', (e) => {
   if (k === 'close') sel = 0;
   if (k === 'car+') buyCars(r, 1);
   if (k === 'drill') drill(r);
-  if (k === 'esc' && escalate(r)) toast('Escalator running. People will now ride up to three in a row before they look for a lift.');
+  if (k === 'esc') commit([upgrade(r)]);
   if (k === 'car-') {
     setCars(r, r.cars.length - 1);
     forget(r);
@@ -1009,14 +1009,15 @@ function tradeReport() {
 }
 /* how much work the stairs take off the lifts, then each staircase, busiest first */
 function stairsReport() {
-  const l = list('stairs')
+  const l = [...items.values()]
+      .filter((r) => isStair(r.t))
       .map((r) => [r, climbs(r).last[0] + climbs(r).last[1], climbs(r).now[0] + climbs(r).now[1]])
       .sort((a, b) => b[1] + b[2] - a[1] - a[2]),
     all = l.reduce((a, r) => a + r[1], 0),
     rides = S.wl.reduce((a, h) => a + h[1], 0);
   if (!l.length)
     return '<h3>Stairs</h3><p>You have none. A staircase between two busy floors keeps short trips out of the lifts.</p>';
-  return `<h3>Stairs</h3><p>${all + rides ? `Yesterday people climbed ${all.toLocaleString('en-US')} ${all === 1 ? 'flight' : 'flights'} and took ${rides.toLocaleString('en-US')} lift rides. Stairs handled ${Math.round((all / (all + rides)) * 100)}% of the total.` : 'Totals appear after a full day.'}</p><dl>${l.map(([r, y, t]) => `<dt>${place(r.f).replace(/^./, (c) => c.toUpperCase())}, cell ${r.x + 1}${r.esc ? ', escalator' : ''}</dt><dd>${t} today, ${y} yesterday</dd>`).join('')}</dl>`;
+  return `<h3>Stairs</h3><p>${all + rides ? `Yesterday people climbed ${all.toLocaleString('en-US')} ${all === 1 ? 'flight' : 'flights'} and took ${rides.toLocaleString('en-US')} lift rides. Stairs handled ${Math.round((all / (all + rides)) * 100)}% of the total.` : 'Totals appear after a full day.'}</p><dl>${l.map(([r, y, t]) => `<dt>${place(r.f).replace(/^./, (c) => c.toUpperCase())}, cell ${r.x + 1}${r.t === 'escalator' ? ', escalator' : ''}</dt><dd>${t} today, ${y} yesterday</dd>`).join('')}</dl>`;
 }
 function report() {
   menu('report');

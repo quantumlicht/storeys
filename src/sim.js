@@ -29,7 +29,21 @@ const D = {
     w: 3,
     c: 8000,
     s: 1,
-    d: 'Link one floor to the next. People will climb a flight or two. From 2 stars, a staircase can become an escalator.',
+    mins: 5, // for one flight
+    far: 10, // how long a flight feels when choosing a route, where a lift starts at 14
+    guard: 7, // the same for guards
+    d: 'Link one floor to the next. People will climb a flight or two.',
+  },
+  escalator: {
+    n: 'Escalator',
+    w: 3,
+    c: 32000,
+    s: 2,
+    up: 500,
+    mins: 2,
+    far: 4,
+    guard: 3,
+    d: 'Faster than stairs, and people will ride three in a row. Build one, or click a staircase to upgrade it.',
   },
   lift: {
     n: 'Lift',
@@ -406,7 +420,8 @@ const row = (f) => f - LO,
   WAY = (f, x) => (x < 0 || x >= W || f < LO || f > HI ? 0 : way[row(f)][x]),
   O = (f, x) => (x < 0 || x >= W || f < LO || f > HI ? 0 : occ[row(f)][x]);
 /* rooms fill `occ`; lifts and stairs run in front of them on a layer of their own, `way` */
-const isWay = (t) => !!D[t].shaft || t === 'stairs',
+const isStair = (t) => t === 'stairs' || t === 'escalator',
+  isWay = (t) => !!D[t].shaft || isStair(t),
   layer = (t) => (isWay(t) ? way : occ);
 const list = (t) => [...items.values()].filter((r) => r.t === t),
   hour = () => (S.T % 1440) / 60,
@@ -532,7 +547,7 @@ function fill(r, v) {
       layer(r.t)[row(f)][x] = v;
       if (v && !built[row(f)][x]) built[row(f)][x] = f ? 1 : 2;
     }
-  if (v && r.t === 'stairs') for (let x = r.x; x < r.x + 3; x++) built[row(r.f + 1)][x] ||= 1;
+  if (v && isStair(r.t)) for (let x = r.x; x < r.x + 3; x++) built[row(r.f + 1)][x] ||= 1;
   dirty = stale = true;
 }
 function mk(t, f, x, o = {}) {
@@ -621,26 +636,21 @@ const liftUpkeep = (r, weekend) =>
   );
 /* stairs keep a tally: [up, down] today and yesterday, and climbs in each hour of today */
 const climbs = (r) => (r.st ||= { now: [0, 0], last: [0, 0], hr: Array(24).fill(0) });
-/* a staircase can be upgraded: r.esc. mins: one flight; far: how long it feels when choosing a route, where a lift starts at 14 */
-const FLIGHT = { mins: 5, far: 10, guard: 7 },
-  ESC = { c: 24000, up: 500, s: 2, mins: 2, far: 4, guard: 3 },
-  flight = (r) => (r.esc ? ESC : FLIGHT),
-  nameOf = (r) => (r.esc ? 'Escalator' : D[r.t].n);
-function setEsc(r, on) {
-  if (on) r.esc = 1;
-  else delete r.esc;
+/* a staircase becomes an escalator, or goes back, and keeps its tally */
+function turnInto(r, t) {
+  rev++;
+  r.t = t;
   dirty = stale = true; // routes change with it
 }
-/* scenarios go without, because their medals were set without them */
-const canEsc = (r) => r.t === 'stairs' && !r.esc && !scene() && S.star >= ESC.s && S.cash >= ESC.c;
-function escalate(r) {
-  if (!canEsc(r)) return false;
-  book('Building', -ESC.c);
-  setEsc(r, true);
-  undo.push({ esc: r.id });
-  sound('steel');
-  return true;
-}
+/* upgrading costs the difference between the two */
+const upgrade = (r) => ({
+  t: 'escalator',
+  x: r.x,
+  f: r.f,
+  w: r.w,
+  c: priceAt('escalator', r.f) - priceAt('stairs', r.f),
+  up: r,
+});
 function toggleStop(r, f) {
   r.skip ||= [];
   if (r.skip.includes(f)) r.skip = r.skip.filter((v) => v !== f);
@@ -684,7 +694,7 @@ function graph() {
       for (let f = r.lo; f <= r.hi; f++) {
         if (stops(r, f)) segs[segAt[row(f)][r.x]]?.tr.push([r, f]);
       }
-    else if (r.t === 'stairs') for (const f of [r.f, r.f + 1]) segs[segAt[row(f)][r.x + 1]]?.tr.push([r, f]);
+    else if (isStair(r.t)) for (const f of [r.f, r.f + 1]) segs[segAt[row(f)][r.x + 1]]?.tr.push([r, f]);
   }
 }
 const seg = (f, x) => (f === 0 ? segAt[row(0)][0] : (segAt[row(f)]?.[clamp(Math.floor(x), 0, W - 1)] ?? -1));
@@ -716,8 +726,8 @@ function route(f1, x1, f2, x2, staff = false) {
           pv[v] = [u, { r, from: f, to: g }];
         }
       };
-      if (r.t === 'stairs')
-        go(f === r.f ? f + 1 : r.f, staff === 2 ? flight(r).guard : staff ? 70 : flight(r).far); // trolleys avoid stairs
+      if (isStair(r.t))
+        go(f === r.f ? f + 1 : r.f, staff === 2 ? D[r.t].guard : staff ? 70 : D[r.t].far); // trolleys avoid stairs
       else {
         const q = r.q[f],
           l = q ? q.u.length + q.d.length : 0,
@@ -832,13 +842,13 @@ function stepAgent(a, dt) {
       p = a.path[a.i] = bestLift(a, p);
       a.chosen = a.i;
     }
-    const gx = p ? p.r.x + (p.r.t === 'stairs' ? (p.to > p.from ? 0.4 : 2.6) : 1.5) : a.tx,
+    const gx = p ? p.r.x + (isStair(p.r.t) ? (p.to > p.from ? 0.4 : 2.6) : 1.5) : a.tx,
       d = gx - a.x,
       s = a.v * dt;
     if (Math.abs(d) <= s) {
       a.x = gx;
       if (!p) return finish(a, true);
-      if (p.r.t === 'stairs') {
+      if (isStair(p.r.t)) {
         a.st = 'stair';
         a.p = 0;
       } else {
@@ -858,7 +868,7 @@ function stepAgent(a, dt) {
   } else if (a.st === 'stair') {
     const p = a.path[a.i];
     if (!items.has(p.r.id)) return reroute(a);
-    a.p += dt / flight(p.r).mins;
+    a.p += dt / D[p.r.t].mins;
     const u = p.to > p.from,
       k = Math.min(1, a.p);
     a.y = p.from + (p.to - p.from) * k;
@@ -1219,7 +1229,7 @@ function midnight() {
   for (const r of items.values()) {
     const d = D[r.t];
     if (d.shaft) up += liftUpkeep(r, Math.floor((S.T - 1) / 1440) % 7 > 4);
-    else up += r.esc ? ESC.up : d.up || 0;
+    else up += d.up || 0;
     if (d.rent && r.n) {
       rent += rentOf(r) * goodwill(r);
       earn(r, rentOf(r) * goodwill(r));
@@ -1597,7 +1607,7 @@ function advice() {
   if (S.star === 1) {
     if (!built[row(0)].some((v) => v))
       return ['Start with a lobby: pick Lobby (F) and drag along the street. About 30 tiles is plenty.'];
-    if (!list('lift').length && !list('stairs').length)
+    if (!list('lift').length && ![...items.values()].some((r) => isStair(r.t)))
       return ['Now a lift: pick Lift (L), press on the lobby and drag up two or three floors.'];
     if (list('office').length < 3)
       return ['Time for tenants: pick Office (O) and drag along floor 1 beside the lift.'];
@@ -1675,7 +1685,7 @@ function free(f, x, w, me = 0, on = occ) {
   return true;
 }
 let swap = false; // building over: a new room replaces whatever rooms are in its way
-const salvage = (r) => Math.round((D[r.t].c + (r.esc ? ESC.c : 0)) * 0.4);
+const salvage = (r) => Math.round(D[r.t].c * 0.4);
 const bare = (f, x, w) => {
   let n = 0;
   for (let i = x; i < x + w; i++) if (!B(f, i)) n++;
@@ -1704,7 +1714,7 @@ function gaps(f, x, w) {
 /* why a room cannot be reached: a hole in the floor, or no lift or stairs at all */
 const cutOff = (r) =>
   [...items.values()].some((o) =>
-    o.cars ? stops(o, r.f) : o.t === 'stairs' && (o.f === r.f || o.f + 1 === r.f),
+    o.cars ? stops(o, r.f) : isStair(o.t) && (o.f === r.f || o.f + 1 === r.f),
   )
     ? 'There is a gap in the floor: fill it with Bare floor (B).'
     : 'Extend a lift or add stairs.';
@@ -1746,7 +1756,7 @@ function check(t, f, x, gone) {
     }
     if (t === 'obs')
       for (let i = x; i < x + w; i++) if (B(f + 1, i)) return no('Nothing may stand above it.');
-    if (t === 'stairs') {
+    if (isStair(t)) {
       if (f >= HI) return no('That is as far as you can build.');
       c += bare(f + 1, x, 3);
     }
@@ -1794,6 +1804,14 @@ function plan(t, p) {
       c += bare(f, x, 3);
     }
     return [{ t, x, f: lo, lo, hi, w: 3, c, e, r }];
+  }
+  /* an escalator started on a staircase upgrades it, and every other one the drag passes */
+  if (t === 'escalator' && items.get(WAY(p.f0, p.cx0))?.t === 'stairs') {
+    for (let f = Math.min(p.f0, p.f1); f <= Math.max(p.f0, p.f1); f++) {
+      const r = items.get(WAY(f, p.cx0));
+      if (r?.t === 'stairs') out.push(upgrade(r));
+    }
+    return out;
   }
   const sx = w === 1 ? p.cx0 : clamp(Math.round(p.x0 - w / 2), 0, W - w),
     dir = p.cx1 >= p.cx0 ? 1 : -1,
@@ -1854,7 +1872,8 @@ function commit(pl) {
     sum = 0,
     err;
   const add = [],
-    gone = [];
+    gone = [],
+    ups = [];
   for (const p of pl) {
     let cost = p.c;
     if (p.e) {
@@ -1865,7 +1884,10 @@ function commit(pl) {
       err = 'You cannot afford that yet.';
       continue;
     }
-    if (p.r) {
+    if (p.up) {
+      turnInto(p.up, p.t);
+      ups.push({ id: p.up.id, c: p.c });
+    } else if (p.r) {
       const r = p.r;
       for (let f = r.lo; f <= r.hi; f++) for (let x = r.x; x < r.x + 3; x++) way[row(f)][x] = 0;
       r.lo = p.lo;
@@ -1912,10 +1934,10 @@ function commit(pl) {
     sum += cost;
     n++;
   }
-  if (add.length || gone.length) undo.push({ add, gone });
+  if (add.length || gone.length || ups.length) undo.push({ add, gone, ups });
   for (const p of pl) if (D[p.t].shaft && !p.e) forgetNear(p.lo, p.hi);
   dig();
-  if (n) sound(D[pl[0].t].cell ? 'slab' : D[pl[0].t].shaft || pl[0].t === 'stairs' ? 'steel' : 'build');
+  if (n) sound(D[pl[0].t].cell ? 'slab' : isWay(pl[0].t) ? 'steel' : 'build');
   else if (err) {
     sound('nope');
     toast(err);
@@ -1943,7 +1965,7 @@ function demolish(f, x) {
     book('Building', back);
     sound('raze');
     undo.push({ del: r, back });
-    toast(`${nameOf(r)} demolished. ${money(back)} recovered.`);
+    toast(`${D[r.t].n} demolished. ${money(back)} recovered.`);
   } else if (B(f, x)) {
     const g = f < 0 ? f - 1 : f + 1,
       st = items.get(WAY(f - 1, x));
@@ -1953,7 +1975,7 @@ function demolish(f, x) {
       return ui();
     }
     if (B(g, x) || (f === 0 && B(-1, x))) return toast('Something rests on this floor.');
-    if (st && st.t === 'stairs') return toast('Stairs land here.');
+    if (st && isStair(st.t)) return toast(`${D[st.t].n} ${st.t === 'stairs' ? 'land' : 'lands'} here.`);
     built[row(f)][x] = 0;
     dirty = stale = true;
   }
@@ -1989,13 +2011,14 @@ function doUndo() {
         book('Building', a.c);
       }
     }
+    for (const a of u.ups) {
+      const r = items.get(a.id);
+      if (r) {
+        turnInto(r, 'stairs');
+        book('Building', a.c);
+      }
+    }
     for (const r of u.gone || []) if (!restore(r)) missed++;
-  } else if (u.esc) {
-    const r = items.get(u.esc);
-    if (r?.esc) {
-      setEsc(r, false);
-      book('Building', ESC.c);
-    } else missed++;
   } else if (!restore(u.del)) missed++;
   if (missed) toast('Something else is there now.');
   sound('undo');
@@ -2074,7 +2097,6 @@ function dump() {
       ic: r.inc?.length ? r.inc : undefined,
       gt: r.got ? Math.round(r.got) : undefined,
       st: r.st,
-      es: r.esc,
       bz: D[r.t].vis
         ? [r.past || [], [r.today || 0, r.away || 0, Math.round(r.earn || 0), r.peak || 0]]
         : undefined,
@@ -2204,6 +2226,7 @@ function load(o) {
     we = wkend();
   for (const r of o.i) {
     if (r.t === 'plant') S.cash += 90000; // power was removed from the game: refund old plants
+    if (r.t === 'stairs' && r.es) r.t = 'escalator'; // escalators began as a mark on the stairs
     if (!Object.hasOwn(D, r.t) || D[r.t].cell) continue;
     const d = D[r.t],
       f = Math.round(num(r.f, LO, HI, 1)),
@@ -2246,8 +2269,7 @@ function load(o) {
           num(arr(v)[5], 0, 1, 0) ? 1 : 0,
           Math.round(num(arr(v)[6], 0, 100, 0)),
         ]);
-    if (r.t === 'stairs' && r.es) e.esc = 1;
-    if (r.t === 'stairs' && r.st) {
+    if (isStair(r.t) && r.st) {
       const n = (v, k) => Array.from({ length: k }, (_, i) => Math.round(num(arr(v)[i], 0, 1e6, 0)));
       e.st = { now: n(r.st.now, 2), last: n(r.st.last, 2), hr: n(r.st.hr, 24) };
     }

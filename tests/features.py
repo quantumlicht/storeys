@@ -61,16 +61,20 @@ with sync_playwright() as p:
     r=E("""()=>{sampleTower();shut();speed=0;S.star=1;S.cash=1e6;undo=[];for(let f=0;f<5;f++)for(let x=20;x<60;x++)built[row(f)][x]||=f?1:2;
       const l=list('lift')[0];l.lo=0;l.hi=3;const s=[0,1,2].map(f=>mk('stairs',f,54));dirty=true;const o=[],via=f=>route(0,54,f,54).map(p=>p.r.t).join();
       const t=r=>{const a={st:'stair',x:54,f:r.f,y:r.f,p:0,i:0,path:[{r,from:r.f,to:r.f+1}],tx:0,v:1};let n=0;while(a.st==='stair'){stepAgent(a,1);n++}return n};
-      o.push(escalate(s[0]),via(3),t(s[0]));S.star=2;S.cash=23999;o.push(escalate(s[0]));S.cash=1e6;sel=s[0].id;ui();document.querySelector('#insp [data-k=esc]').click();
-      o.push(S.cash,s[0].esc,document.querySelector('#insp h2').textContent,!!document.querySelector('#insp [data-k=esc]'),escalate(s[0]));
-      escalate(s[1]);escalate(s[2]);o.push(via(3),t(s[0]),route(0,54,3,54,true).map(p=>p.r.t).join());
-      doUndo();o.push(s[2].esc===undefined,S.cash);load(JSON.parse(JSON.stringify(dump())));o.push(list('stairs').map(r=>r.esc||0).join());
-      sel=0;const c=S.cash,q=list('stairs')[0];demolish(0,55);o.push(S.cash-c);doUndo();o.push(S.cash-c,items.get(q.id)?.esc);return o}""")
-    ok('escalators are bought once, ridden for three floors, undone and saved',r==[False,'lift',5,False,976000,1,'Escalator',False,False,'stairs,stairs,stairs',2,'lift',True,952000,'1,1,0',12800,0,1],r)
-    r=E("""()=>{const run=n=>{sampleTower();S.cash=1e6;S.star=2;const q=mk('stairs',0,54);if(n)q.esc=1;S.led={};midnight();return S.last['Upkeep and wages']};const a=run(0)-run(1);
-      enterScene('sliver');shut();const q=mk('stairs',0,40);S.star=3;S.cash=1e6;sel=q.id;ui();const o=[a,escalate(q),!!document.querySelector('#insp [data-k=esc]')];sel=0;leaveScene();shut();return o}""")
-    ok('escalators cost upkeep and stay out of scenarios',r==[500,False,False],r)
-    E("""()=>{sampleTower();shut();speed=0;S.star=2;S.cash=1e6;for(let x=20;x<60;x++)built[row(2)][x]||=1;mk('stairs',0,54);const q=mk('stairs',1,54);mk('stairs',0,40).esc=1;q.esc=1;dirty=true;sel=q.id;S.T=600;home();cam.z=2.6;cam.x=47*CW;cam.y=-50;ui()}""");pg.wait_for_timeout(400);pg.screenshot(path=str(SH/'escalator.png'))
+      const btn=()=>document.querySelector('#insp [data-k=esc]'),kinds=()=>[...items.values()].filter(r=>isStair(r.t)).sort((a,b)=>a.f-b.f).map(r=>r.t[0]).join('');
+      sel=s[0].id;ui();o.push(!!btn(),via(3),t(s[0]));S.star=2;S.cash=23999;ui();o.push(btn().disabled);S.cash=1e6;ui();btn().click();
+      o.push(S.cash,kinds(),document.querySelector('#insp h2').textContent,!!btn());doUndo();o.push(S.cash,kinds());
+      const at=(f,g)=>plan('escalator',{x0:55.5,x1:55.5,cx0:55,cx1:55,f0:f,f1:g});commit(at(0,2));o.push(S.cash,kinds(),via(3),t(s[0]),route(0,54,3,54,true).map(p=>p.r.t).join(),at(0,0)[0].e);
+      const d=JSON.parse(JSON.stringify(dump()));load(d);o.push(kinds());const old=JSON.parse(JSON.stringify(dump()));old.i.forEach(r=>{if(r.t==='escalator'&&r.f<2){r.t='stairs';r.es=1}else if(r.t==='escalator')r.t='stairs'});load(old);o.push(kinds());
+      sel=0;const c=S.cash;demolish(0,55);o.push(S.cash-c);doUndo();o.push(S.cash-c,kinds());return o}""")
+    ok('stairs upgrade one by one or as a stack, and escalators route, undo and save',r==[False,'lift',5,True,976000,'ess','Escalator',False,1000000,'sss',928000,'eee','escalator,escalator,escalator',2,'lift','Another lift or staircase is in the way.','eee','ees',12800,0,'ees'],r)
+    E("()=>{sampleTower();shut();speed=0;S.star=2;S.cash=1e6;undo=[];palette();home();ui()}");pg.wait_for_timeout(300)
+    r=[pg.locator('[data-t=escalator]').count()];pg.keyboard.press('.');r.append(E('tool'));pg.wait_for_timeout(100);click(0,40);r+=E("[list('escalator').length,S.cash]");pg.screenshot(path=str(SH/'escalator.png'));pg.keyboard.press('Escape');pg.keyboard.press('Control+z');r+=E("[list('escalator').length,S.cash]")
+    ok('escalators are in the build list, with a key',r==[1,'escalator',1,968000,0,1000000],r)
+    ok('building keys leave the other shortcuts alone',E("()=>[...'dgmz1234+-= '].every(k=>!Object.hasOwn(KEYS,k))"));pg.keyboard.press('g');ok('G still opens the objectives',E("!$('dlg').hidden&&$('dlg').textContent.includes('Objectives')&&!tool"));E("shut()")
+    r=E("""()=>{const run=t=>{sampleTower();S.cash=1e6;S.star=2;mk(t,0,54);S.led={};midnight();return S.last['Upkeep and wages']};const a=run('stairs')-run('escalator');
+      enterScene('sliver');shut();const q=mk('stairs',0,40);S.star=3;S.cash=1e6;sel=q.id;ui();const o=[a,banned('escalator'),!!document.querySelector('#insp [data-k=esc]')];sel=0;leaveScene();shut();return o}""")
+    ok('escalators cost upkeep and stay out of scenarios',r==[500,True,False],r)
     E("()=>{sampleTower();shut();speed=0;sel=0;S.cash=5e6;S.nextAsk=1e6;home();ui()}")
     # waste
     E("""()=>{S.star=3;S.wasteFrom=0;S.nextVip=1e6;S.passed=0;S.marks=null;S.visit=0;palette();for(let i=0;i<9000;i++)step(.6);$('ask').hidden=true;cards=[]}""")

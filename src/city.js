@@ -492,7 +492,7 @@ function about(a) {
       walk: 'Walking',
       wait: `Waiting for a lift, ${Math.round(a.w0)} min`,
       ride: 'In the lift',
-      stair: a.path[a.i]?.r.esc ? 'On the escalator' : 'On the stairs',
+      stair: a.path[a.i]?.r.t === 'escalator' ? 'On the escalator' : 'On the stairs',
     }[a.st];
   let say;
   if (a.tour)
@@ -524,7 +524,7 @@ function about(a) {
             ? 'Any minute now.'
             : 'Good, no queue.';
   else if (a.st === 'ride') say = a.car && a.car.load.length > 9 ? 'Mind your elbows.' : 'Going nicely.';
-  else if (a.st === 'stair') say = a.path[a.i]?.r.esc ? 'Stand on the right, please.' : 'Good for the legs.';
+  else if (a.st === 'stair') say = a.path[a.i]?.r.t === 'escalator' ? 'Stand on the right, please.' : 'Good for the legs.';
   else if (role === 'Porter')
     say = to?.t === 'waste' ? 'Last load, then tea.' : 'You would not believe what people throw out.';
   else if (role === 'Courier') say = to ? 'Mind the trolley, please.' : 'All delivered.';

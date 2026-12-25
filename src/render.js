@@ -32,11 +32,12 @@ const TINT = {
     guard: '#3a4fa0',
     metro: '#f2e04a',
     stairs: '#dfe7ea',
+    escalator: '#b9cdd6',
     lift: '#5f7280',
     service: '#46552c',
     express: '#1b2a4a',
   },
-  PALE = new Set(['cafe', 'shop', 'garden', 'obs', 'laundry', 'metro', 'stairs', 'studio', 'cowork', 'gym']),
+  PALE = new Set(['cafe', 'shop', 'garden', 'obs', 'laundry', 'metro', 'stairs', 'escalator', 'studio', 'cowork', 'gym']),
   TAG = {
     apt: 'Apartment',
     studio: 'Studio',
@@ -686,9 +687,9 @@ function room(c, t, v, w) {
     c.restore();
     tri(c, '#263b4a', X / 2 + 2, 14, X / 2 - 6, 33, X / 2 + 14, 33);
     for (const x of [8, 28, X - 46, X - 26]) glass(x, 16, 14, 9);
-  } else if (t === 'stairs') {
+  } else if (isStair(t)) {
     box(c, 0, 0, X, F, '#dfe8e570'); // rooms behind show through
-    if (v) {
+    if (t === 'escalator') {
       /* an escalator: glass sides, a dark belt with bright steps, and a handrail */
       const slope = (col, wide, y) => {
         c.strokeStyle = col;
@@ -715,7 +716,7 @@ function room(c, t, v, w) {
   }
   box(c, 0, F, X, 3, '#3d4a52');
   box(c, 0, F, X, 1, '#6d7d86');
-  if (t !== 'stairs') {
+  if (!isStair(t)) {
     box(c, 0, 0, 1.2, F, '#0003');
     box(c, X - 1.2, 0, 1.2, F, '#0002');
   }
@@ -902,7 +903,7 @@ function useSheet(scale, settled) {
   sheets = [sheet, ...sheets].slice(0, 4);
 }
 function pose(a) {
-  if (a.st === 'walk' || (a.st === 'stair' && !a.path[a.i]?.r.esc)) return Math.sin(frame * 0.35 + a.ph) > 0 ? 1 : 2;
+  if (a.st === 'walk' || (a.st === 'stair' && a.path[a.i]?.r.t !== 'escalator')) return Math.sin(frame * 0.35 + a.ph) > 0 ? 1 : 2;
   return a.st === 'wait' && a.w0 > 35 ? (a.w0 > 70 ? 4 : 3) : 0;
 }
 /* people in rooms, painted into the scene */
@@ -1138,8 +1139,8 @@ const aim = () => {
 };
 /* a shaft or a staircase; in see-through mode only its outline and numbers stay solid */
 function paintWay(r) {
-  if (r.t === 'stairs') {
-    const s = sprite('stairs', r.esc ? 1 : 0, r.w);
+  if (isStair(r.t)) {
+    const s = sprite(r.t, 0, r.w);
     g.globalAlpha = GFX.clear ? 0.5 : 1;
     g.drawImage(s, r.x * CW, FY(r.f), r.w * CW, FH);
     g.globalAlpha = 1;
@@ -1611,7 +1612,7 @@ function draw() {
         label(Math.round(r.waits) + 'm', r.x * CW + 18, FY(Math.round((r.lo + r.hi) / 2)) + 20);
         continue;
       }
-      if (r.t === 'stairs') {
+      if (isStair(r.t)) {
         const c = climbs(r).now;
         box(g, r.x * CW, FY(r.f), 36, 33, '#0d3a3b99');
         label(c[0] + c[1] + '', r.x * CW + 18, FY(r.f) + 20);
