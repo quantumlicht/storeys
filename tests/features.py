@@ -57,6 +57,21 @@ with sync_playwright() as p:
     click(2,50);a=E("items.get(sel)?.t");click(2,50);c=E("items.get(sel)?.t");ok('click front, then behind',a=='lift' and c not in('lift',None),f'{a}, {c}');E("sel=0;who=null;ui()")
     ok('save keeps both layers',E("()=>{const k=()=>[...items.values()].map(r=>r.t+r.f+','+r.x).sort().join();const a=k();load(JSON.parse(JSON.stringify(dump())));return a===k()}"))
     pg.keyboard.press('d');pg.wait_for_timeout(200);pg.screenshot(path=str(SH/'clear.png'));ok('see-through is remembered',E("GFX.clear&&localStorage.getItem('storeys-graphics').includes('\"clear\":true')"));pg.keyboard.press('d')
+    # escalators: the upgrade, routes, speed, undo, saves, upkeep, refunds and scenarios
+    r=E("""()=>{sampleTower();shut();speed=0;S.star=1;S.cash=1e6;undo=[];for(let f=0;f<5;f++)for(let x=20;x<60;x++)built[row(f)][x]||=f?1:2;
+      const l=list('lift')[0];l.lo=0;l.hi=3;const s=[0,1,2].map(f=>mk('stairs',f,54));dirty=true;const o=[],via=f=>route(0,54,f,54).map(p=>p.r.t).join();
+      const t=r=>{const a={st:'stair',x:54,f:r.f,y:r.f,p:0,i:0,path:[{r,from:r.f,to:r.f+1}],tx:0,v:1};let n=0;while(a.st==='stair'){stepAgent(a,1);n++}return n};
+      o.push(escalate(s[0]),via(3),t(s[0]));S.star=2;S.cash=23999;o.push(escalate(s[0]));S.cash=1e6;sel=s[0].id;ui();document.querySelector('#insp [data-k=esc]').click();
+      o.push(S.cash,s[0].esc,document.querySelector('#insp h2').textContent,!!document.querySelector('#insp [data-k=esc]'),escalate(s[0]));
+      escalate(s[1]);escalate(s[2]);o.push(via(3),t(s[0]),route(0,54,3,54,true).map(p=>p.r.t).join());
+      doUndo();o.push(s[2].esc===undefined,S.cash);load(JSON.parse(JSON.stringify(dump())));o.push(list('stairs').map(r=>r.esc||0).join());
+      sel=0;const c=S.cash,q=list('stairs')[0];demolish(0,55);o.push(S.cash-c);doUndo();o.push(S.cash-c,items.get(q.id)?.esc);return o}""")
+    ok('escalators are bought once, ridden for three floors, undone and saved',r==[False,'lift',5,False,976000,1,'Escalator',False,False,'stairs,stairs,stairs',2,'lift',True,952000,'1,1,0',12800,0,1],r)
+    r=E("""()=>{const run=n=>{sampleTower();S.cash=1e6;S.star=2;const q=mk('stairs',0,54);if(n)q.esc=1;S.led={};midnight();return S.last['Upkeep and wages']};const a=run(0)-run(1);
+      enterScene('sliver');shut();const q=mk('stairs',0,40);S.star=3;S.cash=1e6;sel=q.id;ui();const o=[a,escalate(q),!!document.querySelector('#insp [data-k=esc]')];sel=0;leaveScene();shut();return o}""")
+    ok('escalators cost upkeep and stay out of scenarios',r==[500,False,False],r)
+    E("""()=>{sampleTower();shut();speed=0;S.star=2;S.cash=1e6;for(let x=20;x<60;x++)built[row(2)][x]||=1;mk('stairs',0,54);const q=mk('stairs',1,54);mk('stairs',0,40).esc=1;q.esc=1;dirty=true;sel=q.id;S.T=600;home();cam.z=2.6;cam.x=47*CW;cam.y=-50;ui()}""");pg.wait_for_timeout(400);pg.screenshot(path=str(SH/'escalator.png'))
+    E("()=>{sampleTower();shut();speed=0;sel=0;S.cash=5e6;S.nextAsk=1e6;home();ui()}")
     # waste
     E("""()=>{S.star=3;S.wasteFrom=0;S.nextVip=1e6;S.passed=0;S.marks=null;S.visit=0;palette();for(let i=0;i<9000;i++)step(.6);$('ask').hidden=true;cards=[]}""")
     s=E("[smelly,Math.round(Math.max(...[...items.values()].map(r=>r.junk||0)))]");ok('no waste room means smells',s[0]>0,s)

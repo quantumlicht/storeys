@@ -688,14 +688,30 @@ function room(c, t, v, w) {
     for (const x of [8, 28, X - 46, X - 26]) glass(x, 16, 14, 9);
   } else if (t === 'stairs') {
     box(c, 0, 0, X, F, '#dfe8e570'); // rooms behind show through
-    for (let i = 0; i < 9; i++)
-      box(c, 4 + i * 3.2, 30 - i * 3.6, X - 8 - i * 3.2 > 4 ? 4.4 : 4, 3.8, '#7b6a5c');
-    c.strokeStyle = '#c8402b';
-    c.lineWidth = 1.4;
-    c.beginPath();
-    c.moveTo(4, 20);
-    c.lineTo(32, -9 + 0);
-    c.stroke();
+    if (v) {
+      /* an escalator: glass sides, a dark belt with bright steps, and a handrail */
+      const slope = (col, wide, y) => {
+        c.strokeStyle = col;
+        c.lineWidth = wide;
+        c.beginPath();
+        c.moveTo(3, y);
+        c.lineTo(33, y - 37);
+        c.stroke();
+      };
+      slope('#9fd6dfa0', 9, 26);
+      slope('#34454e', 6, 34);
+      for (let i = 0; i < 9; i++) box(c, 4 + i * 3.2, 30.6 - i * 3.95, 3.4, 1.3, '#ffd166');
+      slope('#263b4a', 1.8, 20);
+    } else {
+      for (let i = 0; i < 9; i++)
+        box(c, 4 + i * 3.2, 30 - i * 3.6, X - 8 - i * 3.2 > 4 ? 4.4 : 4, 3.8, '#7b6a5c');
+      c.strokeStyle = '#c8402b';
+      c.lineWidth = 1.4;
+      c.beginPath();
+      c.moveTo(4, 20);
+      c.lineTo(32, -9 + 0);
+      c.stroke();
+    }
   }
   box(c, 0, F, X, 3, '#3d4a52');
   box(c, 0, F, X, 1, '#6d7d86');
@@ -886,7 +902,7 @@ function useSheet(scale, settled) {
   sheets = [sheet, ...sheets].slice(0, 4);
 }
 function pose(a) {
-  if (a.st === 'walk' || a.st === 'stair') return Math.sin(frame * 0.35 + a.ph) > 0 ? 1 : 2;
+  if (a.st === 'walk' || (a.st === 'stair' && !a.path[a.i]?.r.esc)) return Math.sin(frame * 0.35 + a.ph) > 0 ? 1 : 2;
   return a.st === 'wait' && a.w0 > 35 ? (a.w0 > 70 ? 4 : 3) : 0;
 }
 /* people in rooms, painted into the scene */
@@ -1123,7 +1139,7 @@ const aim = () => {
 /* a shaft or a staircase; in see-through mode only its outline and numbers stay solid */
 function paintWay(r) {
   if (r.t === 'stairs') {
-    const s = sprite('stairs', 0, r.w);
+    const s = sprite('stairs', r.esc ? 1 : 0, r.w);
     g.globalAlpha = GFX.clear ? 0.5 : 1;
     g.drawImage(s, r.x * CW, FY(r.f), r.w * CW, FH);
     g.globalAlpha = 1;

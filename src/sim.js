@@ -29,7 +29,7 @@ const D = {
     w: 3,
     c: 8000,
     s: 1,
-    d: 'Link one floor to the next. People will climb a flight or two.',
+    d: 'Link one floor to the next. People will climb a flight or two. From 2 stars, a staircase can become an escalator.',
   },
   lift: {
     n: 'Lift',
@@ -621,6 +621,26 @@ const liftUpkeep = (r, weekend) =>
   );
 /* stairs keep a tally: [up, down] today and yesterday, and climbs in each hour of today */
 const climbs = (r) => (r.st ||= { now: [0, 0], last: [0, 0], hr: Array(24).fill(0) });
+/* a staircase can be upgraded: r.esc. mins: one flight; far: how long it feels when choosing a route, where a lift starts at 14 */
+const FLIGHT = { mins: 5, far: 10, guard: 7 },
+  ESC = { c: 24000, up: 500, s: 2, mins: 2, far: 4, guard: 3 },
+  flight = (r) => (r.esc ? ESC : FLIGHT),
+  nameOf = (r) => (r.esc ? 'Escalator' : D[r.t].n);
+function setEsc(r, on) {
+  if (on) r.esc = 1;
+  else delete r.esc;
+  dirty = stale = true; // routes change with it
+}
+/* scenarios go without, because their medals were set without them */
+const canEsc = (r) => r.t === 'stairs' && !r.esc && !scene() && S.star >= ESC.s && S.cash >= ESC.c;
+function escalate(r) {
+  if (!canEsc(r)) return false;
+  book('Building', -ESC.c);
+  setEsc(r, true);
+  undo.push({ esc: r.id });
+  sound('steel');
+  return true;
+}
 function toggleStop(r, f) {
   r.skip ||= [];
   if (r.skip.includes(f)) r.skip = r.skip.filter((v) => v !== f);
@@ -697,7 +717,7 @@ function route(f1, x1, f2, x2, staff = false) {
         }
       };
       if (r.t === 'stairs')
-        go(f === r.f ? f + 1 : r.f, staff === 2 ? 7 : staff ? 70 : 10); // trolleys avoid stairs
+        go(f === r.f ? f + 1 : r.f, staff === 2 ? flight(r).guard : staff ? 70 : flight(r).far); // trolleys avoid stairs
       else {
         const q = r.q[f],
           l = q ? q.u.length + q.d.length : 0,
@@ -838,7 +858,7 @@ function stepAgent(a, dt) {
   } else if (a.st === 'stair') {
     const p = a.path[a.i];
     if (!items.has(p.r.id)) return reroute(a);
-    a.p += dt / 5;
+    a.p += dt / flight(p.r).mins;
     const u = p.to > p.from,
       k = Math.min(1, a.p);
     a.y = p.from + (p.to - p.from) * k;
@@ -1199,7 +1219,7 @@ function midnight() {
   for (const r of items.values()) {
     const d = D[r.t];
     if (d.shaft) up += liftUpkeep(r, Math.floor((S.T - 1) / 1440) % 7 > 4);
-    else up += d.up || 0;
+    else up += r.esc ? ESC.up : d.up || 0;
     if (d.rent && r.n) {
       rent += rentOf(r) * goodwill(r);
       earn(r, rentOf(r) * goodwill(r));
@@ -1655,7 +1675,7 @@ function free(f, x, w, me = 0, on = occ) {
   return true;
 }
 let swap = false; // building over: a new room replaces whatever rooms are in its way
-const salvage = (r) => Math.round(D[r.t].c * 0.4);
+const salvage = (r) => Math.round((D[r.t].c + (r.esc ? ESC.c : 0)) * 0.4);
 const bare = (f, x, w) => {
   let n = 0;
   for (let i = x; i < x + w; i++) if (!B(f, i)) n++;
@@ -1923,7 +1943,7 @@ function demolish(f, x) {
     book('Building', back);
     sound('raze');
     undo.push({ del: r, back });
-    toast(`${D[r.t].n} demolished. ${money(back)} recovered.`);
+    toast(`${nameOf(r)} demolished. ${money(back)} recovered.`);
   } else if (B(f, x)) {
     const g = f < 0 ? f - 1 : f + 1,
       st = items.get(WAY(f - 1, x));
@@ -1970,6 +1990,12 @@ function doUndo() {
       }
     }
     for (const r of u.gone || []) if (!restore(r)) missed++;
+  } else if (u.esc) {
+    const r = items.get(u.esc);
+    if (r?.esc) {
+      setEsc(r, false);
+      book('Building', ESC.c);
+    } else missed++;
   } else if (!restore(u.del)) missed++;
   if (missed) toast('Something else is there now.');
   sound('undo');
@@ -2048,6 +2074,7 @@ function dump() {
       ic: r.inc?.length ? r.inc : undefined,
       gt: r.got ? Math.round(r.got) : undefined,
       st: r.st,
+      es: r.esc,
       bz: D[r.t].vis
         ? [r.past || [], [r.today || 0, r.away || 0, Math.round(r.earn || 0), r.peak || 0]]
         : undefined,
@@ -2219,6 +2246,7 @@ function load(o) {
           num(arr(v)[5], 0, 1, 0) ? 1 : 0,
           Math.round(num(arr(v)[6], 0, 100, 0)),
         ]);
+    if (r.t === 'stairs' && r.es) e.esc = 1;
     if (r.t === 'stairs' && r.st) {
       const n = (v, k) => Array.from({ length: k }, (_, i) => Math.round(num(arr(v)[i], 0, 1e6, 0)));
       e.st = { now: n(r.st.now, 2), last: n(r.st.last, 2), hr: n(r.st.hr, 24) };

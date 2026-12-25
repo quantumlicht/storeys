@@ -504,7 +504,7 @@ function toolCard(e) {
     cafe: 'Without one, office staff find no lunch and their happiness drops.',
     lift: 'Lifts can run in front of finished rooms, for a little extra per floor. Homes behind one hear it slightly.',
     stairs:
-      'They can go in front of any room. Most useful near the street and around cafés, where people move only a floor or two. Click one later to see how busy it is.',
+      'They can go in front of any room. Most useful near the street and around cafés, where people move only a floor or two. Click one later to see how busy it is, or to upgrade it to an escalator.',
     slab: 'Rooms include their own floor. Use this to fill gaps, so people can walk past and the next storey has support.',
     metro: 'Click directly below your lobby, then extend a lift down to it, or nobody can use it.',
     service: 'Worth it once you have several shops, cafés or hotel rooms. Passengers never use it.',
@@ -561,14 +561,22 @@ function inspect() {
         'Links',
         [r.f, r.f + 1].map((f) => (f === 0 ? 'Street' : f < 0 ? 'B' + -f : 'Floor ' + f)).join(' and '),
       ],
-      ['On the stairs now', on],
+      [r.esc ? 'On it now' : 'On the stairs now', on],
       ['Up today', now[0]],
       ['Down today', now[1]],
       ['Busiest hour today', hr[top] ? `${top}:00, ${hr[top]} people` : 'None yet'],
       ['Yesterday', last[0] + last[1] + ' people'],
-      ['Time per flight', '5 min'],
-      ['Upkeep', 'None'],
+      ['Time per flight', flight(r).mins + ' min'],
+      ['Upkeep', r.esc ? money(ESC.up) + ' a day' : 'None'],
     );
+    if (!r.esc && !scene())
+      bt.push([
+        'esc',
+        S.star < ESC.s
+          ? `Escalator, from ${ESC.s} stars`
+          : `Upgrade to an escalator, ${money(ESC.c)}`,
+        !canEsc(r),
+      ]);
   } else {
     rows.push(['Floor', r.f === 0 ? 'Street' : r.f]);
     if (d.n0)
@@ -624,7 +632,7 @@ function inspect() {
     w.push(
       `Nobody is looking for ${MARKETS[d.market].n.toLowerCase()} at this price. Lower it, advertise, or build something else here.`,
     );
-  const h = `${pinBar()}<header><h2>${d.n}</h2><button class="x" data-k="close" aria-label="Close">✕</button></header><dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>${d.shaft ? liftSays(r) : ''}${d.vis ? ((t) => `<p class="verdict ${t.k}"><b>${t.name}.</b> ${t.tip}</p>`)(trade([r])) : ''}${d.shaft ? `<p class="note">${PERIODS[period()][0]}, ${wkend() ? 'weekend' : 'weekday'}: ${running(r)} of ${r.cars.length} running, idle cars wait ${PARK[slot(r)[0]].toLowerCase()}.</p><div class="row"><button data-k="sched">Timetable and stops</button></div>` : ''}${w.map((t) => `<p class="warn" style="margin-top:6px;font-size:14px">${t}</p>`).join('')}${d.rent || d.fee ? `<div class="row" role="group" aria-label="Price">${['Low', 'Standard', 'High'].map((t, i) => `<button data-p="${i}" aria-pressed="${r.price === i}">${t}</button>`).join('')}</div>${list(r.t).some((o) => o.price !== r.price) ? '<div class="row"><button data-k="all">Use this price for every ' + d.n.toLowerCase() + '</button></div>' : list(r.t).length > 1 ? `<p class="note">All ${list(r.t).length} use this price, and new ones will too.</p>` : ''}` : ''}${bt.length ? `<div class="row">${bt.map(([k, l, x]) => `<button data-k="${k}" ${x ? 'disabled' : ''}>${l}</button>`).join('')}</div>` : ''}`;
+  const h = `${pinBar()}<header><h2>${nameOf(r)}</h2><button class="x" data-k="close" aria-label="Close">✕</button></header><dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>${d.shaft ? liftSays(r) : ''}${d.vis ? ((t) => `<p class="verdict ${t.k}"><b>${t.name}.</b> ${t.tip}</p>`)(trade([r])) : ''}${d.shaft ? `<p class="note">${PERIODS[period()][0]}, ${wkend() ? 'weekend' : 'weekday'}: ${running(r)} of ${r.cars.length} running, idle cars wait ${PARK[slot(r)[0]].toLowerCase()}.</p><div class="row"><button data-k="sched">Timetable and stops</button></div>` : ''}${w.map((t) => `<p class="warn" style="margin-top:6px;font-size:14px">${t}</p>`).join('')}${d.rent || d.fee ? `<div class="row" role="group" aria-label="Price">${['Low', 'Standard', 'High'].map((t, i) => `<button data-p="${i}" aria-pressed="${r.price === i}">${t}</button>`).join('')}</div>${list(r.t).some((o) => o.price !== r.price) ? '<div class="row"><button data-k="all">Use this price for every ' + d.n.toLowerCase() + '</button></div>' : list(r.t).length > 1 ? `<p class="note">All ${list(r.t).length} use this price, and new ones will too.</p>` : ''}` : ''}${bt.length ? `<div class="row">${bt.map(([k, l, x]) => `<button data-k="${k}" ${x ? 'disabled' : ''}>${l}</button>`).join('')}</div>` : ''}`;
   e.hidden = false;
   if (h !== insKey) {
     insKey = h;
@@ -670,6 +678,7 @@ $('insp').addEventListener('click', (e) => {
   if (k === 'close') sel = 0;
   if (k === 'car+') buyCars(r, 1);
   if (k === 'drill') drill(r);
+  if (k === 'esc' && escalate(r)) toast('Escalator running. People will now ride up to three in a row before they look for a lift.');
   if (k === 'car-') {
     setCars(r, r.cars.length - 1);
     forget(r);
@@ -1007,7 +1016,7 @@ function stairsReport() {
     rides = S.wl.reduce((a, h) => a + h[1], 0);
   if (!l.length)
     return '<h3>Stairs</h3><p>You have none. A staircase between two busy floors keeps short trips out of the lifts.</p>';
-  return `<h3>Stairs</h3><p>${all + rides ? `Yesterday people climbed ${all.toLocaleString('en-US')} ${all === 1 ? 'flight' : 'flights'} and took ${rides.toLocaleString('en-US')} lift rides. Stairs handled ${Math.round((all / (all + rides)) * 100)}% of the total.` : 'Totals appear after a full day.'}</p><dl>${l.map(([r, y, t]) => `<dt>${place(r.f).replace(/^./, (c) => c.toUpperCase())}, cell ${r.x + 1}</dt><dd>${t} today, ${y} yesterday</dd>`).join('')}</dl>`;
+  return `<h3>Stairs</h3><p>${all + rides ? `Yesterday people climbed ${all.toLocaleString('en-US')} ${all === 1 ? 'flight' : 'flights'} and took ${rides.toLocaleString('en-US')} lift rides. Stairs handled ${Math.round((all / (all + rides)) * 100)}% of the total.` : 'Totals appear after a full day.'}</p><dl>${l.map(([r, y, t]) => `<dt>${place(r.f).replace(/^./, (c) => c.toUpperCase())}, cell ${r.x + 1}${r.esc ? ', escalator' : ''}</dt><dd>${t} today, ${y} yesterday</dd>`).join('')}</dl>`;
 }
 function report() {
   menu('report');

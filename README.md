@@ -12,6 +12,8 @@ Open `index.html` in a browser. There is no build step and there are no dependen
 
 Lifts and stairs sit on their own layer (`way`) in front of rooms (`occ`), so they can cross finished floors. Each lift has a timetable: how many cars run, and where idle ones wait, for four periods on weekdays and weekends. Stops can be switched off per floor. Service lifts carry only couriers and cleaners, whose trolleys take two or three places in a passenger lift.
 
+From two stars, a staircase can be upgraded to an escalator for $24,000 and $500 a day. It moves people more than twice as fast, and they will ride three in a row where they would climb only one or two flights of stairs. Trolleys still need a lift. Scenarios leave escalators out.
+
 An express lift stops at the street, basements, every 10th floor and any floor with a sky lobby (at least 8 open lobby tiles, floor 5 or higher).
 
 ## Demand
