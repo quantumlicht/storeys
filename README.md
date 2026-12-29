@@ -10,7 +10,7 @@ Open `index.html` in a browser. There is no build step and there are no dependen
 
 ## Lifts
 
-Lifts and stairs sit on their own layer (`way`) in front of rooms (`occ`), so they can cross finished floors. Each lift has a timetable: how many cars run, and where idle ones wait, for four periods on weekdays and weekends. Stops can be switched off per floor. Service lifts carry only couriers and cleaners, whose trolleys take two or three places in a passenger lift.
+Lifts and stairs sit on their own layer (`way`) in front of rooms (`occ`), so they can cross finished floors. Each lift has a timetable: how many cars run, and where idle ones wait, for four periods on weekdays and weekends. New lifts set their own timetable: every midnight they look at who rode and how long they waited, then choose where idle cars wait and how many run. Changing anything by hand takes over. Stops can be switched off per floor. Service lifts carry only couriers and cleaners, whose trolleys take two or three places in a passenger lift.
 
 From two stars, you can build escalators, for $32,000 and $500 a day, or upgrade a staircase for the difference in price. An escalator moves people more than twice as fast, and they will ride three in a row where they would climb only one or two flights of stairs. Trolleys still need a lift. Scenarios leave escalators out.
 
@@ -42,6 +42,7 @@ Towers can rise to floor 100 and go down to basement 15.
 - `src/trade.js`: business queues, daily figures and complaints
 - `src/render.js`: canvas drawing
 - `src/audio.js`: synthesised effects and ambience, no audio files
+- `src/timetable.js`: timetables that set themselves, and the tips on the timetable screen
 - `src/insight.js`: hourly lift logs, what each lift needs, and the places that hints point to
 - `src/deals.js`: contracts from the city and the landmark goal
 - `src/alarm.js`: emergencies, security guards and outside help

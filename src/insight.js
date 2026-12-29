@@ -34,10 +34,15 @@ function floorDay(f, weekend) {
   const [, n, up, gone, q] = l[at];
   return [at, Math.round(worst), n, q, Math.round((up / n) * 100), gone, weekend];
 }
-function logRide(r, wait) {
-  const h = liftLog(r)[Math.floor(hour())];
+function logRide(r, wait, up) {
+  const h = liftLog(r)[Math.floor(hour())],
+    t = tallyNow(r);
   h[0] += wait;
   h[1]++;
+  if (!t) return;
+  t[0] += wait;
+  t[1]++;
+  if (up) t[2]++;
 }
 /* every ten minutes: how long the queues are, and how many cars have work */
 function watchLifts() {
@@ -45,7 +50,9 @@ function watchLifts() {
     at = {};
   for (const r of lifts()) {
     const h = liftLog(r)[i],
-      run = running(r);
+      run = running(r),
+      busy = Math.min(run, r.cars.filter((c) => c.load.length || c.tg !== null).length),
+      t = tallyNow(r);
     for (const f in r.q) {
       const n = r.q[f].u.length + r.q[f].d.length;
       if (r.t !== 'service') at[f] = (at[f] || 0) + n;
@@ -54,8 +61,9 @@ function watchLifts() {
         h[3] = +f;
       }
     }
-    h[4] += Math.min(run, r.cars.filter((c) => c.load.length || c.tg !== null).length);
+    h[4] += busy;
     h[5] += run;
+    if (t) t[3] = Math.max(t[3], busy);
   }
   for (const f in at)
     if (at[f]) {
@@ -86,6 +94,7 @@ function closeLifts(weekend) {
     const d = digest(r, weekend);
     if (d) r.past = [...(r.past || []), d].slice(-5);
     r.log = null;
+    closeTally(r, weekend);
   }
   for (const f in S.floors) {
     const o = S.floors[f],
@@ -95,10 +104,12 @@ function closeLifts(weekend) {
     if (!o.past.length) delete S.floors[f];
   }
 }
-/* old figures say nothing about a lift that has just changed */
-const forget = (r) => {
+/* old figures say nothing about a lift that has just changed. slots: only those parts of its timetable did */
+const forget = (r, slots = null) => {
   r.past = [];
   r.log = null;
+  remeasure(r, slots || SLOTS);
+  if (!slots) relearn(r);
   for (const f in S.floors) if (r.t !== 'service' && stops(r, +f)) delete S.floors[f];
 };
 const forgetNear = (lo, hi) => {
@@ -115,15 +126,17 @@ function liftCheck(r) {
   const w = days.sort((a, b) => b[1] - a[1])[0];
   if (w && w[1] >= slowAt(r)) {
     const [h, wait, boards, queue, floor, we] = w,
-      run = clamp((r.sch?.[period(h) + (we ? 4 : 0)] || [0, 8])[1], 1, n),
+      slot = slotAt(h, we),
+      run = runAt(r, slot),
       when = `around ${h}:00${we ? ' at weekends' : ''}`,
       o = { wait, floor, when };
     if (run < n)
       return {
         ...o,
         k: 'duty',
+        slot,
         name: 'Cars parked',
-        tip: `Only ${run} of ${n} cars run then. Change its timetable.`,
+        tip: `Only ${run} of ${n} cars run then. ${r.auto ? 'Automatic will run them all from midnight, or you can now.' : 'Run them all.'}`,
       };
     if (n > 7)
       return {
@@ -316,11 +329,11 @@ function jamCause(c) {
   const say = cars.length
     ? `${some(cars)} ${cars.length > 1 ? 'need' : 'needs'} more cars: ${add} in all.${cars.some((v) => v.short) ? ' That will not be enough on its own, so plan another shaft too.' : ''}`
     : duty.length
-      ? `${some(duty)} ${duty.length > 1 ? 'have' : 'has'} cars parked at that hour. Change the timetable.`
+      ? `${some(duty)} ${duty.length > 1 ? 'have' : 'has'} cars parked at that hour. Run them all.`
       : full.length
         ? `${some(full)} ${full.length > 1 ? 'have' : 'has'} all 8 cars and ${full.length > 1 ? 'are' : 'is'} still slow. Add another shaft${hubs.has(c.f) ? ' starting here' : ''}.`
         : n === 1
           ? 'Only one lift stops here. Let another one stop, or add stairs to the next floor.'
           : 'Its lifts cope on other floors, so cars probably arrive full. Set idle cars to spread out, or skip some stops.';
-  return { say: (hubs.has(c.f) ? 'People change lifts here. ' : '') + say, lifts: order };
+  return { say: (hubs.has(c.f) ? 'People change lifts here. ' : '') + say, lifts: order, parked: duty.map((v) => v.r) };
 }

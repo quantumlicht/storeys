@@ -76,6 +76,42 @@ with sync_playwright() as p:
       enterScene('sliver');shut();const q=mk('stairs',0,40);S.star=3;S.cash=1e6;sel=q.id;ui();const o=[a,banned('escalator'),!!document.querySelector('#insp [data-k=esc]')];sel=0;leaveScene();shut();return o}""")
     ok('escalators cost upkeep and stay out of scenarios',r==[500,True,False],r)
     E("()=>{sampleTower();shut();speed=0;sel=0;S.cash=5e6;S.nextAsk=1e6;home();ui()}")
+    # automatic timetables: directions, learning, limits, taking over, comparing, saving and scenarios
+    r=E("""()=>{sampleTower();shut();speed=0;S.cash=1e6;S.T=1440*7+300;const o=[],l=list('lift')[0],P=()=>l.sch.map(s=>s.join('/')).join(' ');setCars(l,5);l.seen=l.was=l.least=null;
+      setAuto(l,true);o.push(P());for(const r of list('office'))r.t='apt';setAuto(l,false);l.sch=PLANS.always();setAuto(l,true);o.push(P());
+      l.sch=PLANS.always();const S1=(w,n,u,b)=>[w,n,u,b],put=(i,v)=>{l.seen=Array(8).fill(null);l.seen[i]=v};
+      put(1,S1(1,60,50,2));retime(l,true);o.push(l.sch[1].join(),l.was[1],l.seen[1]);
+      put(1,S1(1,60,50,2));retime(l,true);o.push(l.sch[1].join());
+      put(1,S1(9,60,50,3));retime(l,true);o.push(l.sch[1].join(),l.least[1],l.was[1]);
+      put(1,S1(1,60,50,1));retime(l,true);o.push(l.sch[1].join());
+      put(3,S1(0,0,50,0));retime(l,true);o.push(l.sch[3][1]);
+      put(1,S1(1,60,60,2));retime(l,true);o.push(l.sch[1][0]);put(1,S1(1,60,80,2));retime(l,true);o.push(l.sch[1][0]);put(1,S1(1,60,60,2));retime(l,true);o.push(l.sch[1][0]);
+      buyCars(l,1);o.push(l.sch.every(s=>s[1]===8),l.least);return o}""")
+    ok('Automatic follows the crowd, parks spare cars and learns its limit',r==['1/8 0/8 2/8 0/8 2/8 0/8 1/8 0/8','2/8 0/8 1/8 0/8 2/8 0/8 1/8 0/8','0,3',1,None,'0,3','0,8',4,9,'0,4',1,0,1,1,True,None],r)
+    r=E("""()=>{sampleTower();shut();speed=0;S.cash=1e6;S.nextAsk=S.nextVip=1e6;S.T=1440*7-5;const o=[],l=list('lift')[0];setCars(l,3);l.sch=PLANS.always();
+      while(dayN()<8)step(.6);o.push(l.seen.slice(0,3).every(s=>s&&s[1]>0),l.seen[0][2]>60,l.seen[4]);const old=l.seen[0][0];
+      forget(l,[0]);o.push(l.seen[0],l.was[0]===old,l.seen[2]!==null);while(hour()<8)step(.6);forget(l,[0]);o.push(l.tally[0]);while(dayN()<9)step(.6);o.push(l.seen[0]);while(dayN()<10)step(.6);o.push(l.seen[0]!==null,slotSays(l,0).includes('was '+old+' before'));
+      setAuto(l,true);l.least=Array(8).fill(2);const k=()=>{const r=list('lift')[0];return JSON.stringify([r.auto,r.sch,r.seen,r.was,r.least])},a=k();load(JSON.parse(JSON.stringify(dump())));o.push(k()===a);
+      const d=JSON.parse(JSON.stringify(dump()));d.i.forEach(r=>{r.sn=[['x',null],5,'<b>'];r.wa='q';r.le=[99,-4,'z']});load(d);const r=list('lift')[0];o.push(r.seen[0].every(Number.isFinite),r.least[0],r.was===undefined);for(let i=0;i<2500;i++)step(.6);
+      d.i.forEach(r=>{delete r.au;delete r.sn;delete r.wa;delete r.le});load(d);o.push(list('lift')[0].auto===undefined);return o}""")
+    ok('waits are measured whole, compared with before, and saved',r==[True,True,None,None,True,True,None,None,True,True,True,True,8,True,True],r)
+    r=E("""()=>{sampleTower();shut();speed=0;S.cash=1e6;S.T=1440*7+600;const o=[];commit(plan('lift',{x0:22,x1:22,cx0:22,cx1:22,f0:0,f1:2}));const n=list('lift')[1],l=list('lift')[0];o.push(n?.auto,l.auto);
+      setCars(l,4);l.sch=PLANS.office();l.sch[0][1]=1;l.past=[[8,40,30,20,2,0,100]];sel=l.id;ui();const b=()=>$('insp').querySelector('[data-k=runall]');o.push(b().textContent);menu('report');const q=$('dlg').querySelector('[data-runall]');o.push(!!q);q.click();o.push(l.sch[0][1],l.auto,liftCheck(l).k);
+      $('dlg').querySelector('[data-k=auto-all]').click();o.push(l.sch.every(s=>s[1]===8));o.push(l.auto,!!$('dlg').querySelector('[data-k=auto-all]'));shut();
+      sel=l.id;menu('sched');o.push($('dlg').querySelectorAll('.why').length,$('dlg').querySelector('[data-k=plan-auto]').getAttribute('aria-pressed'));$('dlg').querySelector('[data-run="0,-1"]').click();o.push(l.auto,runAt(l,0),$('dlg').querySelector('[data-k=plan-auto]').getAttribute('aria-pressed'));
+      $('dlg').querySelector('[data-k=plan-auto]').click();$('dlg').querySelector('[data-k=plan-copy]').click();o.push(l.auto,n.auto);return o}""")
+    ok('new lifts are automatic, one click runs parked cars, and touching a timetable takes over',r==[1,None,'Run all 4 cars',True,8,None,'new',True,1,False,8,'true',None,3,'false',1,1],r)
+    pg.wait_for_timeout(200);pg.screenshot(path=str(SH/'timetable.png'));pg.set_viewport_size({'width':400,'height':780});pg.wait_for_timeout(200);pg.screenshot(path=str(SH/'timetable-phone.png'));pg.set_viewport_size({'width':1280,'height':800})
+    r=E("""()=>{shut();enterScene('brink');shut();S.cash=1e7;const l=list('lift')[0],a=JSON.stringify(l.sch);setAuto(l,true);sel=l.id;menu('sched');const o=[l.auto,!!$('dlg').querySelector('[data-k=plan-auto]')];shut();retimeAll();o.push(JSON.stringify(l.sch)===a);sel=0;leaveScene();shut();return o}""")
+    ok('scenarios keep their timetables by hand',r==[None,False,True],r)
+    E("()=>{sampleTower();shut();speed=0;sel=0;S.cash=5e6;S.nextAsk=1e6;home();ui()}")
+    # a queue that is cleared and comes back before the next step must not strand whoever was in it
+    r=E("""()=>{const run=undoIt=>{sampleTower();shut();speed=0;sel=0;S.nextAsk=S.nextVip=1e6;agents.length=0;const l=list('lift')[0];let ok=null;l.cars.forEach(c=>c.off=1e6);
+        const a=trip(1,l.x+1.5,0,l.x+1.5,null,v=>ok=v)||agents.at(-1);for(let i=0;i<20&&a.st!=='wait';i++)stepAgent(a,.5);const was=a.st;undoIt(l);stepAgent(a,.5);for(let i=0;i<20&&a.st!=='wait';i++)stepAgent(a,.5);
+        const q=l.q[1],back=a.st==='wait'&&!!q&&q.d.includes(a);for(let i=0;i<400&&!a.dead;i++)stepAgent(a,.5);return [was,back,a.dead,ok,q?.d.length]};
+      const o=[run(l=>{demolish(1,l.x+1);doUndo()}),run(l=>{toggleStop(l,1);toggleStop(l,1)})];agents.length=0;return o}""")
+    ok('people rejoin a queue that undo or a stop switch cleared',r==[['wait',True,1,False,0]]*2,r)
+    E("()=>{sampleTower();shut();speed=0;sel=0;S.cash=5e6;S.nextAsk=1e6;home();ui()}")
     # waste
     E("""()=>{S.star=3;S.wasteFrom=0;S.nextVip=1e6;S.passed=0;S.marks=null;S.visit=0;palette();for(let i=0;i<9000;i++)step(.6);$('ask').hidden=true;cards=[]}""")
     s=E("[smelly,Math.round(Math.max(...[...items.values()].map(r=>r.junk||0)))]");ok('no waste room means smells',s[0]>0,s)

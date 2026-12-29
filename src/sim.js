@@ -855,7 +855,7 @@ function stepAgent(a, dt) {
         if (!stops(p.r, p.to) || !stops(p.r, p.from)) return reroute(a);
         a.st = 'wait';
         a.w0 = 0;
-        const q = (p.r.q[p.from] ||= { u: [], d: [] });
+        const q = (a.q = p.r.q[p.from] ||= { u: [], d: [] });
         const l = p.to > p.from ? q.u : q.d;
         if (a.staff === 2)
           l.unshift(a); // guards go to the front of the queue
@@ -886,13 +886,13 @@ function stepAgent(a, dt) {
     a.wait += a.f > 0 && hubs.has(a.f) ? dt * 0.5 : dt; // waiting in a sky lobby is easier to bear
     a.w0 += dt;
     const p = a.path[a.i];
-    if (!items.has(p.r.id) || !stops(p.r, a.f)) return reroute(a);
+    /* the queue goes when a stop or the lift does, even if undo brings that back before anyone notices */
+    if (!items.has(p.r.id) || !stops(p.r, a.f) || p.r.q[a.f] !== a.q) return reroute(a);
     if (a.w0 > 150) {
       if (!a.staff) logWait(a.w0);
-      logRide(p.r, a.w0);
+      logRide(p.r, a.w0, p.to > p.from);
       logFloor(a, p.to > p.from, true);
-      const q = p.r.q[a.f],
-        l = p.to > p.from ? q.u : q.d;
+      const l = p.to > p.from ? a.q.u : a.q.d;
       l.splice(l.indexOf(a), 1);
       if (a.rate) a.rate.mood = Math.max(0, a.rate.mood - 5);
       a.dead = 1;
@@ -1004,7 +1004,7 @@ function stepCar(r, c, dt) {
       c.load.push(a);
       r.waits = r.waits * 0.96 + a.w0 * 0.04;
       if (!a.staff) logWait(a.w0);
-      logRide(r, a.w0);
+      logRide(r, a.w0, c.dir > 0);
       logFloor(a, c.dir > 0);
       n++;
     }
@@ -1276,6 +1276,7 @@ function midnight() {
   S.w = hours();
   S.mods = S.mods.filter((m) => S.T < m.until);
   S.led = {};
+  retimeAll();
   save();
 }
 function hourly() {
@@ -1929,6 +1930,7 @@ function commit(pl) {
       if (kin.length && kin.every((o) => o.price === kin[0].price)) r.price = kin[0].price; // follow the house price
       add.push({ id: r.id, c: D[p.t].shaft ? D[p.t].c : priceAt(p.t, p.f) });
       if (D[p.t].vis || D[p.t].stay) sched(r, dayN() * 1440);
+      if (r.cars) setAuto(r, true);
     }
     book('Building', -cost);
     sum += cost;
@@ -2093,6 +2095,10 @@ function dump() {
       c: r.cars?.length,
       sc: r.sch,
       sk: r.skip,
+      au: r.auto,
+      sn: r.seen,
+      wa: r.was,
+      le: r.least || undefined,
       lg: r.cars && r.past?.length ? r.past : undefined,
       ic: r.inc?.length ? r.inc : undefined,
       gt: r.got ? Math.round(r.got) : undefined,
@@ -2252,6 +2258,7 @@ function load(o) {
       e.skip = arr(r.sk)
         .filter((f) => Number.isInteger(f) && f >= e.lo && f <= e.hi)
         .slice(0, Math.max(0, e.hi - e.lo - 1));
+      loadTimes(r, e);
     }
     if (d.rent || d.fee) {
       e.inc = arr(r.ic)

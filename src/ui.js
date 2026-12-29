@@ -558,6 +558,7 @@ function inspect() {
       ['car+', `Add car, ${money(d.car)}`, r.cars.length > 7 || S.cash < d.car],
       ['car-', 'Remove car', r.cars.length < 2],
     );
+    if (liftCheck(r).k === 'duty') bt.unshift(['runall', `Run all ${r.cars.length} cars`]);
   } else if (isStair(r.t)) {
     const { now, last, hr } = climbs(r),
       top = hr.indexOf(Math.max(...hr)),
@@ -632,7 +633,7 @@ function inspect() {
     w.push(
       `Nobody is looking for ${MARKETS[d.market].n.toLowerCase()} at this price. Lower it, advertise, or build something else here.`,
     );
-  const h = `${pinBar()}<header><h2>${d.n}</h2><button class="x" data-k="close" aria-label="Close">✕</button></header><dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>${d.shaft ? liftSays(r) : ''}${d.vis ? ((t) => `<p class="verdict ${t.k}"><b>${t.name}.</b> ${t.tip}</p>`)(trade([r])) : ''}${d.shaft ? `<p class="note">${PERIODS[period()][0]}, ${wkend() ? 'weekend' : 'weekday'}: ${running(r)} of ${r.cars.length} running, idle cars wait ${PARK[slot(r)[0]].toLowerCase()}.</p><div class="row"><button data-k="sched">Timetable and stops</button></div>` : ''}${w.map((t) => `<p class="warn" style="margin-top:6px;font-size:14px">${t}</p>`).join('')}${d.rent || d.fee ? `<div class="row" role="group" aria-label="Price">${['Low', 'Standard', 'High'].map((t, i) => `<button data-p="${i}" aria-pressed="${r.price === i}">${t}</button>`).join('')}</div>${list(r.t).some((o) => o.price !== r.price) ? '<div class="row"><button data-k="all">Use this price for every ' + d.n.toLowerCase() + '</button></div>' : list(r.t).length > 1 ? `<p class="note">All ${list(r.t).length} use this price, and new ones will too.</p>` : ''}` : ''}${bt.length ? `<div class="row">${bt.map(([k, l, x]) => `<button data-k="${k}" ${x ? 'disabled' : ''}>${l}</button>`).join('')}</div>` : ''}`;
+  const h = `${pinBar()}<header><h2>${d.n}</h2><button class="x" data-k="close" aria-label="Close">✕</button></header><dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>${d.shaft ? liftSays(r) : ''}${d.vis ? ((t) => `<p class="verdict ${t.k}"><b>${t.name}.</b> ${t.tip}</p>`)(trade([r])) : ''}${d.shaft ? `<p class="note">${PERIODS[period()][0]}, ${wkend() ? 'weekend' : 'weekday'}: ${running(r)} of ${r.cars.length} running, idle cars wait ${PARK[slot(r)[0]].toLowerCase()}. ${r.auto ? 'Set automatically.' : canAuto() ? 'Set by hand.' : ''}</p><div class="row">${r.auto || !canAuto() ? '' : '<button data-k="auto">Make it automatic</button>'}<button data-k="sched">Timetable and stops</button></div>` : ''}${w.map((t) => `<p class="warn" style="margin-top:6px;font-size:14px">${t}</p>`).join('')}${d.rent || d.fee ? `<div class="row" role="group" aria-label="Price">${['Low', 'Standard', 'High'].map((t, i) => `<button data-p="${i}" aria-pressed="${r.price === i}">${t}</button>`).join('')}</div>${list(r.t).some((o) => o.price !== r.price) ? '<div class="row"><button data-k="all">Use this price for every ' + d.n.toLowerCase() + '</button></div>' : list(r.t).length > 1 ? `<p class="note">All ${list(r.t).length} use this price, and new ones will too.</p>` : ''}` : ''}${bt.length ? `<div class="row">${bt.map(([k, l, x]) => `<button data-k="${k}" ${x ? 'disabled' : ''}>${l}</button>`).join('')}</div>` : ''}`;
   e.hidden = false;
   if (h !== insKey) {
     insKey = h;
@@ -678,6 +679,11 @@ $('insp').addEventListener('click', (e) => {
   if (k === 'close') sel = 0;
   if (k === 'car+') buyCars(r, 1);
   if (k === 'drill') drill(r);
+  if (k === 'runall') runAllCars(r);
+  if (k === 'auto') {
+    setAuto(r, true);
+    toast('This lift now sets its own timetable, and adjusts it every midnight.');
+  }
   if (k === 'esc') commit([upgrade(r)]);
   if (k === 'car-') {
     setCars(r, r.cars.length - 1);
@@ -783,27 +789,32 @@ function drawSched() {
     line = ([n, a, b], i) => {
       const [park, c] = r.sch[i],
         run = Math.min(c, r.cars.length);
-      return `<div class="slot"><span><b>${n}</b><small>${hm(a)} to ${hm(b)}</small></span><select id="park-${i}" data-id="p${i}" data-park="${i}" aria-label="${n}: where idle cars wait">${PARK.map((t, j) => `<option value="${j}" ${j === park ? 'selected' : ''}>${t}</option>`).join('')}</select><span class="step"><button data-id="m${i}" data-run="${i},-1" aria-label="${n}: fewer cars" ${run < 2 ? 'disabled' : ''}>−</button><output>${run} of ${r.cars.length}</output><button data-id="a${i}" data-run="${i},1" aria-label="${n}: more cars" ${run >= r.cars.length ? 'disabled' : ''}>+</button></span></div>`;
+      return `<div class="slot"><span><b>${n}</b><small>${hm(a)} to ${hm(b)}</small></span><select id="park-${i}" data-id="p${i}" data-park="${i}" aria-label="${n}: where idle cars wait">${PARK.map((t, j) => `<option value="${j}" ${j === park ? 'selected' : ''}>${t}</option>`).join('')}</select><span class="step"><button data-id="m${i}" data-run="${i},-1" aria-label="${n}: fewer cars" ${run < 2 ? 'disabled' : ''}>−</button><output>${run} of ${r.cars.length}</output><button data-id="a${i}" data-run="${i},1" aria-label="${n}: more cars" ${run >= r.cars.length ? 'disabled' : ''}>+</button></span><p class="why">${slotSays(r, i)}</p></div>`;
     };
   const fl = [];
   for (let k = r.hi; k >= r.lo; k--) if (canStop(r, k)) fl.push(k);
   e.innerHTML = `<header><h2>${D[r.t].n} timetable</h2><button class="x" data-k="close" aria-label="Close">✕</button></header>
- <p>Set where idle cars wait and how many run. A parked car costs nothing, so fewer at night and at weekends saves upkeep.</p>
- <div class="row"><button data-k="plan-office" data-id="po">Office hours plan</button><button data-k="plan-always" data-id="pa">All cars, all day</button></div>
+ <p>${r.auto ? 'This timetable sets itself. Every midnight it looks at who rode and how long they waited, then decides where idle cars wait and how many run. Change anything below to take over.' : 'Set where idle cars wait and how many run. A parked car costs nothing, so fewer at night and at weekends saves upkeep.'}</p>
+ <div class="row">${canAuto() ? `<button data-k="plan-auto" data-id="au" aria-pressed="${!!r.auto}">Automatic</button>` : ''}<button data-k="plan-office" data-id="po">Office hours plan</button><button data-k="plan-always" data-id="pa">All cars, all day</button></div>
  <h3>Weekdays, ${money(liftUpkeep(r, false))} a day</h3>${PERIODS.map((p, i) => line(p, i)).join('')}
  <h3>Weekend, ${money(liftUpkeep(r, true))} a day</h3>${PERIODS.map((p, i) => line(p, i + 4)).join('')}
  <h3>Stops</h3><p>Switch floors off to split a tall tower between lifts. Fewer stops means faster trips.</p>
  <div class="floors">${fl.map((k) => `<button data-id="f${k}" data-stop="${k}" aria-pressed="${stops(r, k)}">${k === 0 ? 'G' : k < 0 ? 'B' + -k : k}</button>`).join('')}</div>
- <div class="row"><button data-k="plan-copy" data-id="pc">Copy timetable to every ${D[r.t].n.toLowerCase()}</button></div>`;
+ <div class="row"><button data-k="plan-copy" data-id="pc">${r.auto ? 'Make every' : 'Copy timetable to every'} ${D[r.t].n.toLowerCase()}${r.auto ? ' automatic' : ''}</button></div>`;
   e.scrollTop = top;
   if (f) e.querySelector(`[data-id="${f}"]`)?.focus({ preventScroll: true });
+}
+function byHand(r) {
+  if (r.auto) toast('You have taken over this timetable. Choose Automatic to hand it back.');
+  setAuto(r, false);
 }
 $('dlg').addEventListener('change', (e) => {
   const i = e.target.dataset.park,
     r = items.get(sel);
   if (i === undefined || !r?.sch) return;
   r.sch[i][0] = +e.target.value;
-  forget(r);
+  byHand(r);
+  forget(r, [+i]);
   drawSched();
 });
 $('dlg').addEventListener('click', (e) => {
@@ -811,20 +822,31 @@ $('dlg').addEventListener('click', (e) => {
     r = items.get(sel);
   if (!b || !r?.sch) return;
   const { run, stop, k } = b.dataset;
-  if (run || stop !== undefined || k === 'plan-office' || k === 'plan-always') forget(r);
+  if (run || k === 'plan-office' || k === 'plan-always') byHand(r);
+  if (k === 'plan-office' || k === 'plan-always') forget(r, SLOTS);
   if (run) {
     const [i, by] = run.split(',').map(Number);
+    forget(r, [i]);
     r.sch[i][1] = clamp(Math.min(r.sch[i][1], r.cars.length) + by, 1, r.cars.length);
     if (r.sch[i][1] === r.cars.length) r.sch[i][1] = 8; // all of them, including any added later
-  } else if (stop !== undefined) toggleStop(r, +stop);
+  } else if (stop !== undefined) {
+    forget(r);
+    toggleStop(r, +stop);
+  } else if (k === 'plan-auto') setAuto(r, !r.auto);
   else if (k === 'plan-office') r.sch = PLANS.office();
   else if (k === 'plan-always') r.sch = PLANS.always();
   else if (k === 'plan-copy') {
     for (const o of list(r.t)) {
+      if (o === r) continue;
+      if (r.auto) {
+        setAuto(o, true);
+        continue;
+      }
+      setAuto(o, false);
       o.sch = r.sch.map((p) => [...p]);
-      forget(o);
+      forget(o, SLOTS);
     }
-    toast(`Timetable copied to every ${D[r.t].n.toLowerCase()}.`);
+    toast(r.auto ? `Every ${D[r.t].n.toLowerCase()} now sets its own timetable.` : `Timetable copied to every ${D[r.t].n.toLowerCase()}.`);
   } else return;
   drawSched();
 });
@@ -912,13 +934,14 @@ function liftReport() {
     row = (c) => {
       const n = c.r.cars.length,
         add = c.k === 'cars' ? Math.min(c.add, Math.floor(Math.max(0, S.cash) / D[c.r.t].car)) : 0;
-      return `<li><b>${liftName(c.r)}</b><span class="verdict ${c.k}">${c.name}</span><small>${n} ${n > 1 ? 'cars' : 'car'}. ${c.when ? `Worst wait ${c.wait} min ${c.when}. ` : ''}${c.tip}</small><div class="row"><button data-lift="${c.r.id}">Show me</button>${c.k === 'cars' ? `<button data-add="${c.r.id},${add}" ${add ? '' : 'disabled'}>${add ? `Add ${add} ${add > 1 ? 'cars' : 'car'}, ${money(add * D[c.r.t].car)}` : `A car costs ${money(D[c.r.t].car)}`}</button>` : ''}</div></li>`;
-    };
+      return `<li><b>${liftName(c.r)}</b><span class="verdict ${c.k}">${c.name}</span><small>${n} ${n > 1 ? 'cars' : 'car'}. ${c.when ? `Worst wait ${c.wait} min ${c.when}. ` : ''}${c.tip}</small><div class="row"><button data-lift="${c.r.id}">Show me</button>${c.k === 'cars' ? `<button data-add="${c.r.id},${add}" ${add ? '' : 'disabled'}>${add ? `Add ${add} ${add > 1 ? 'cars' : 'car'}, ${money(add * D[c.r.t].car)}` : `A car costs ${money(D[c.r.t].car)}`}</button>` : ''}${c.k === 'duty' ? `<button data-runall="${c.r.id}">Run all ${n} cars</button>` : ''}</div></li>`;
+    },
+    hand = canAuto() ? l.filter((c) => !c.r.auto).length : 0;
   if (!l.length) return '<h3>Lifts</h3><p>You have none yet.</p>';
   l.sort((a, b) => rank[a.k] - rank[b.k] || (b.wait || 0) - (a.wait || 0));
   const bad = l.filter((c) => TROUBLE.includes(c.k)),
     rest = l.filter((c) => !TROUBLE.includes(c.k));
-  return `<h3>Lifts</h3><p>${bad.length ? `${l.length > 1 ? `${bad.length} of ${l.length} lifts` : 'Your only lift'} cannot keep up at the busiest hour.` : 'No lift is struggling.'} This looks at the worst hour of the last few days.</p>${bad.length ? `<ul class="miles">${bad.map(row).join('')}</ul>` : ''}${rest.length ? `<details ${bad.length ? '' : 'open'}><summary>${rest.length} other ${rest.length > 1 ? 'lifts' : 'lift'}</summary><ul class="miles">${rest.map(row).join('')}</ul></details>` : ''}`;
+  return `<h3>Lifts</h3><p>${bad.length ? `${l.length > 1 ? `${bad.length} of ${l.length} lifts` : 'Your only lift'} cannot keep up at the busiest hour.` : 'No lift is struggling.'} This looks at the worst hour of the last few days.</p>${hand ? `<p>${hand === 1 ? 'One lift has a timetable' : `${hand} lifts have timetables`} set by hand. Automatic decides where cars wait and how many run, and adjusts every midnight.</p><div class="row"><button data-k="auto-all">Make ${l.length > 1 ? 'every lift' : 'it'} automatic</button></div>` : ''}${bad.length ? `<ul class="miles">${bad.map(row).join('')}</ul>` : ''}${rest.length ? `<details ${bad.length ? '' : 'open'}><summary>${rest.length} other ${rest.length > 1 ? 'lifts' : 'lift'}</summary><ul class="miles">${rest.map(row).join('')}</ul></details>` : ''}`;
 }
 /* one series per chart, so no legend; the line under the title reads out the bar you point at */
 function bars(id, title, vals, name, fmt, tick) {
@@ -946,7 +969,7 @@ function jamReport() {
     fs = Array.from({ length: hi - lo + 1 }, (_, i) => lo + i),
     row = (c) => {
       const why = jamCause(c);
-      return `<li><b>${name(c.f)}</b><span class="verdict cars">${c.wait} min wait</span><small>Worst ${c.when}${c.way ? ', ' + c.way : ''}${c.queue > 1 ? `, with up to ${c.queue} people queuing` : ''}.${c.gone ? ` ${c.gone} gave up in that hour.` : ''} ${why.say}</small><div class="row"><button data-jam="${c.f}">Show me</button><button data-jamlifts="${c.f}">${why.lifts.length > 1 ? 'Show its lifts' : 'Show its lift'}</button></div></li>`;
+      return `<li><b>${name(c.f)}</b><span class="verdict cars">${c.wait} min wait</span><small>Worst ${c.when}${c.way ? ', ' + c.way : ''}${c.queue > 1 ? `, with up to ${c.queue} people queuing` : ''}.${c.gone ? ` ${c.gone} gave up in that hour.` : ''} ${why.say}</small><div class="row"><button data-jam="${c.f}">Show me</button><button data-jamlifts="${c.f}">${why.lifts.length > 1 ? 'Show its lifts' : 'Show its lift'}</button>${why.parked.length ? `<button data-runall="${why.parked.map((r) => r.id).join()}">Run all their cars</button>` : ''}</div></li>`;
     };
   return `<h3>Bottlenecks by storey</h3><p>${l.length ? `People wait ${SLOW} minutes or more on ${l.length} of ${all.length} storeys at their worst hour. The ones that waste the most time come first.` : 'No storey is bottlenecked.'}</p>${
     fs.length > 2
@@ -1172,7 +1195,16 @@ $('dlg').addEventListener('click', async (e) => {
     $('dlg').scrollTop = top;
     return ui();
   }
-  const { lift, add, biz, gripe, floor, jam, jamlifts } = b.dataset;
+  const { lift, add, biz, gripe, floor, jam, jamlifts, runall } = b.dataset;
+  if (runall || k === 'auto-all') {
+    const top = $('dlg').scrollTop;
+    if (runall) for (const id of runall.split(',')) items.has(+id) && runAllCars(items.get(+id));
+    else for (const r of lifts()) setAuto(r, true);
+    toast(runall ? 'All their cars will run at that time of day.' : 'Every lift now sets its own timetable.');
+    menu('report');
+    $('dlg').scrollTop = top;
+    return ui();
+  }
   if (jam) {
     const x = liftsAt(+jam).map((r) => r.x);
     return goTo(x.length ? [{ f: +jam, x: Math.min(...x), w: Math.max(...x) - Math.min(...x) + 3 }] : []);
